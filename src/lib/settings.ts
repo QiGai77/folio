@@ -7,9 +7,11 @@ export interface Settings {
   vizPlugin: boolean
   defaultModel: string
   proxyUrl: string
+  aiWrite: boolean; aiConfirm: boolean
+  voiceSpeak: boolean; voiceRate: number
 }
 export const DEFAULTS: Settings = {
-  name: '', major: '', workspace: '我的工作空间', bodyFont: 'serif', bodySize: 16, vizPlugin: true, defaultModel: 'deepseek-flash', proxyUrl: '',
+  name: '', major: '', workspace: '我的工作空间', bodyFont: 'serif', bodySize: 16, vizPlugin: true, defaultModel: 'deepseek-flash', proxyUrl: '', aiWrite: true, aiConfirm: false, voiceSpeak: true, voiceRate: 1,
 }
 export function useSettings(): Settings {
   const rows = useLiveQuery(() => db.kv.where('key').startsWith('s.').toArray(), [])

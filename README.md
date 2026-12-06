@@ -23,3 +23,10 @@ npm run build
 
 ## 署名
 Tiptap、KaTeX、Excalidraw、Mermaid、Phosphor Icons（MIT）；Dexie.js（Apache-2.0）；Google Sans、Noto Serif SC（OFL）。DeepSeek 名称与标志归 DeepSeek 所有。
+
+## 安卓 App
+
+每次推送到 `main`，GitHub Actions（`.github/workflows/android.yml`）都会用 Capacitor 打包一个签名 APK，发布到 Releases（标签为 `v<package.json 里的版本号>`）。
+
+- 语音识别和朗读走系统服务（`@capacitor-community/speech-recognition`、`text-to-speech`），需要麦克风权限。
+- 默认用仓库里的公开测试密钥 `android/app/folio-debug.p12` 签名，保证每个版本都能覆盖升级。如果要用私有密钥，在仓库 Secrets 里配置 `FOLIO_KEYSTORE` 等环境变量即可。

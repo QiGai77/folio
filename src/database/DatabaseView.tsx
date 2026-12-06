@@ -93,7 +93,7 @@ export default function DatabaseView({ page }: { page: Page }) {
               {shown.map(r => (
                 <tr key={r.id}>
                   {visible.map(p => p.type === 'title'
-                    ? <td key={p.id} className="tt" onClick={() => open(r)}><span className="row" style={{ gap: 6 }}>{r.icon && <span>{r.icon}</span>}<span className="serif ttl">{r.title || <span className="faint">无标题</span>}</span></span></td>
+                    ? <td key={p.id} className="tt" onClick={() => open(r)}><span className="row" style={{ gap: 6 }}>{r.icon && <span>{r.icon}</span>}<span className="serif ttl">{r.title || <span className="faint">无标题</span>}</span>{r.aiBy && <span className="ai-dot" title="AI 写入" />}</span></td>
                     : <td key={p.id} onClick={() => p.type === 'checkbox' ? setRowValue(r, p, !r.props[p.id]) : cellTap(r, p.id)}><PropValue r={r} p={p} compact /></td>)}
                   <td className="addcol" onClick={() => setRowMenu(r)}><DotsThree size={16} /></td>
                 </tr>
@@ -109,7 +109,7 @@ export default function DatabaseView({ page }: { page: Page }) {
           {shown.map(r => (
             <button key={r.id} className="lst-row" onClick={() => open(r)}>
               <span className="tree-ic"><PageIcon p={{ icon: r.icon, kind: 'page' }} /></span>
-              <span className="serif grow ellipsis" style={{ fontWeight: 600 }}>{r.title || '无标题'}</span>
+              <span className="serif grow ellipsis" style={{ fontWeight: 600 }}>{r.title || '无标题'}</span>{r.aiBy && <span className="ai-dot" title="AI 写入" />}
               {visible.filter(p => p.type !== 'title').slice(0, 2).map(p => <span key={p.id} className="lst-p"><PropValue r={r} p={p} compact /></span>)}
             </button>
           ))}

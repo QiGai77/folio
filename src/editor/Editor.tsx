@@ -16,13 +16,17 @@ import {
   Plus, TextAa, CheckSquare, Image as ImageIcon, Sigma, TextB, TextItalic, TextStrikethrough, LinkSimple, ArrowUUpLeft, ArrowUUpRight, CaretDown, Highlighter, Code,
 } from '@phosphor-icons/react'
 import { Callout, Viz, PageLink } from './nodes'
+import { AiMarks } from './aiMarks'
+import { CodeBlockView, LANGS } from './CodeBlock'
+import { ReactNodeViewRenderer } from '@tiptap/react'
 import { buildCommands, filterCommands, type SlashCmd, type SlashCtx } from './commands'
 import MathSheet from './MathSheet'
 import { blankData, type VizTool } from '../plugins/registry'
 import { Sheet, useDialog } from '../components/ui'
 import './editor.css'
 
-const lowlight = createLowlight(common)
+export const lowlight = createLowlight(common)
+for (const [name, fn] of Object.entries(LANGS.extra)) lowlight.register(name, fn as any)
 
 export async function fileToDataURL(file: File, max = 1600): Promise<string> {
   const url = URL.createObjectURL(file)
@@ -46,22 +50,23 @@ export function buildExtensions(h: { onInlineMath?: (n: any, pos: number) => voi
       TaskList, TaskItem.configure({ nested: true }),
       Image.configure({ allowBase64: true }),
       Highlight,
-      CodeBlockLowlight.configure({ lowlight, defaultLanguage: 'plaintext' }),
+      CodeBlockLowlight.extend({ addNodeView() { return ReactNodeViewRenderer(CodeBlockView) } }).configure({ lowlight, defaultLanguage: null }),
       Details.configure({ persist: true, HTMLAttributes: { class: 'details' } }), DetailsSummary, DetailsContent,
       Mathematics.configure({
         katexOptions: { throwOnError: false },
         inlineOptions: { onClick: h.onInlineMath },
         blockOptions: { onClick: h.onBlockMath },
       }),
-      Callout, Viz, PageLink,
+      Callout, Viz, PageLink, AiMarks,
   ]
 }
 
 interface SlashState { from: number; to: number; q: string; x: number; y: number; below: boolean }
 
-export default function Editor({ content, onChange, pluginOn, onNewSubPage, autofocus }: {
+export default function Editor({ content, onChange, pluginOn, onNewSubPage, autofocus, onReady, onFocusChange }: {
   content: unknown; onChange: (json: unknown, text: string) => void; pluginOn: boolean
   onNewSubPage: (kind: 'page' | 'database') => Promise<string | null>; autofocus?: boolean
+  onReady?: (e: TEditor) => void; onFocusChange?: (f: boolean) => void
 }) {
   const dlg = useDialog()
   const [slash, setSlash] = useState<SlashState | null>(null)
@@ -121,6 +126,8 @@ export default function Editor({ content, onChange, pluginOn, onNewSubPage, auto
     onBlur: () => setTimeout(() => { if (!document.activeElement?.closest('.ed-toolbar, .sheet')) setFocused(false) }, 120),
   })
   edRef.current = editor
+  useEffect(() => { if (editor) onReady?.(editor) }, [editor]) // eslint-disable-line
+  useEffect(() => { onFocusChange?.(focused) }, [focused]) // eslint-disable-line
 
   function detect(e: TEditor) {
     const { $from, empty } = e.state.selection

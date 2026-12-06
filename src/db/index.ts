@@ -34,10 +34,15 @@ export interface Page {
   updatedAt: number
   visitedAt: number
   deletedAt: number             // 0 = alive
+  aiBy?: string                 // chat id when written by AI
 }
 export interface Snapshot { id: string; pageId: string; at: number; title: string; content: unknown }
-export interface Chat { id: string; title: string; modelId: string; createdAt: number; updatedAt: number }
-export interface Msg { id: string; chatId: string; role: 'user' | 'assistant' | 'system'; content: string; reasoning?: string; contextPages?: string[]; secs?: number; createdAt: number; error?: string }
+export interface Chat { id: string; title: string; modelId: string; createdAt: number; updatedAt: number; pageId?: string }
+export interface Step { name: string; label: string; status: 'run' | 'done' | 'error'; detail?: string; pageId?: string }
+export interface Msg { id: string; chatId: string; role: 'user' | 'assistant' | 'system'; content: string; reasoning?: string; contextPages?: string[]; secs?: number; createdAt: number; error?: string; steps?: Step[]; skillId?: string; workflowId?: string; voice?: boolean }
+export interface Skill { id: string; name: string; icon: string; desc: string; prompt: string; tools: ToolGroup[]; builtin?: boolean; order: number }
+export type ToolGroup = 'read' | 'page' | 'database'
+export interface Workflow { id: string; name: string; desc: string; steps: string[]; builtin?: boolean; order: number }
 export interface ModelCfg { id: string; name: string; provider: string; baseUrl: string; model: string; apiKey: string; thinking: boolean; builtin?: boolean; order: number }
 export interface KV { key: string; value: unknown }
 
@@ -48,6 +53,8 @@ class FolioDB extends Dexie {
   msgs!: Table<Msg, string>
   models!: Table<ModelCfg, string>
   kv!: Table<KV, string>
+  skills!: Table<Skill, string>
+  workflows!: Table<Workflow, string>
   constructor() {
     super('folio')
     this.version(1).stores({
@@ -58,6 +65,7 @@ class FolioDB extends Dexie {
       models: 'id, order',
       kv: 'key',
     })
+    this.version(2).stores({ skills: 'id, order', workflows: 'id, order', chats: 'id, updatedAt, pageId' })
   }
 }
 export const db = new FolioDB()

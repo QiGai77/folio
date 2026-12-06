@@ -1,0 +1,26 @@
+.pai-fab { position: fixed; right: max(16px, calc(50% - 244px)); bottom: calc(22px + var(--safe-b)); z-index: 40; width: 52px; height: 52px; border-radius: 26px; display: grid; place-items: center; color: var(--tx);
+  box-shadow: 0 0 0 .5px rgba(0,0,0,.07), 0 10px 28px rgba(0,0,0,.14); animation: popIn .25s var(--ease); }
+.pai-fab:active { transform: scale(.94); }
+.pai-card { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(12px + var(--safe-b)); z-index: 60; width: min(496px, calc(100% - 20px)); border-radius: 26px; padding: 10px 12px 10px; animation: vIn .3s var(--ease);
+  max-height: 72dvh; display: flex; flex-direction: column; }
+.pai-top { display: flex; align-items: center; gap: 4px; padding: 0 2px 6px 6px; }
+.pai-top button { width: 32px; height: 30px; display: grid; place-items: center; border-radius: 8px; color: var(--tx2); }
+.pai-ctx { font-size: 12.5px; color: var(--tx2); background: rgba(241,241,239,.9); padding: 3px 9px; border-radius: 6px; max-width: 70%; }
+.pai-thread { overflow-y: auto; padding: 4px 6px 8px; min-height: 0; }
+.pai-q { font-size: 13px; color: var(--tx3); margin-bottom: 8px; }
+.pai-a { font-size: 15px; }
+.pai-thread .run-card { margin-bottom: 10px; }
+.pai-card .skill-pop { box-shadow: none; background: rgba(247,246,243,.9); margin: 0 0 8px; border: 0; }
+.pai-card .skill-pop::after { display: none; }
+.pai-comp { position: relative; display: flex; align-items: flex-end; gap: 8px; }
+.pai-in { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; background: rgba(247,246,243,.95); border-radius: 18px; padding: 7px 12px; min-height: 36px; }
+.pai-in textarea { flex: 1; min-width: 100px; border: 0; outline: 0; resize: none; background: none; font-family: var(--serif); font-size: 15.5px; line-height: 1.45; max-height: 120px; padding: 0; }
+.pai-in .pick-tok { margin-left: 0; }
+.pai-comp .send { margin-bottom: 1px; }
+.pai-comp .cbtn { margin-bottom: 1px; flex: none; }
+
+/* AI edit banner on a page */
+.ai-banner { position: fixed; left: 50%; transform: translateX(-50%); top: calc(var(--safe-t) + 66px); z-index: 30; display: flex; align-items: center; gap: 4px; height: 38px; padding: 0 6px 0 12px; border-radius: 19px; font-size: 13px; color: var(--tx); white-space: nowrap; animation: popIn .25s var(--ease); }
+.ai-banner .dot { width: 7px; height: 7px; border-radius: 4px; background: var(--blue); margin-right: 4px; }
+.ai-banner button { height: 28px; padding: 0 10px; border-radius: 14px; font-size: 13px; color: var(--tx2); display: inline-flex; align-items: center; gap: 4px; }
+.ai-banner button.b { color: var(--blue); font-weight: 500; }

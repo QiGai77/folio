@@ -9,3 +9,16 @@
 .tool-t { display: block; font-size: 15.5px; font-weight: 500; }
 .tool-d { display: block; font-size: 13px; color: var(--tx3); margin-top: 2px; }
 .tool-slash { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--tx3); background: var(--hov); padding: 2px 6px; border-radius: 4px; flex: none; }
+.add-row .tool-ic { border-style: dashed; color: var(--tx2); }
+.add-row .tool-t { color: var(--tx2); font-weight: 400; }
+.icon-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.ig { aspect-ratio: 1; border-radius: 10px; display: grid; place-items: center; color: var(--tx2); border: 1px solid var(--div); }
+.ig.on { background: var(--tx); color: #fff; border-color: var(--tx); }
+.field.area { height: auto; padding: 10px 12px; line-height: 1.6; resize: vertical; font-family: var(--ui); font-size: 14.5px; }
+.wf-steps { display: flex; flex-direction: column; gap: 8px; }
+.wf-step { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 0 8px 0 12px; border-radius: 12px; background: var(--bg2); font-size: 15px; }
+.wf-step .sk-ic { width: 30px; height: 30px; border-radius: 8px; background: #fff; border: 1px solid var(--div); display: grid; place-items: center; }
+.wf-step button { width: 32px; height: 32px; display: grid; place-items: center; color: var(--tx2); border-radius: 8px; }
+.wf-step button:disabled { opacity: .3; }
+.wf-no { width: 20px; font-size: 12.5px; color: var(--tx3); font-weight: 500; }
+.wf-step.add { justify-content: center; gap: 6px; color: var(--tx2); background: none; border: 1px dashed var(--div); width: 100%; }

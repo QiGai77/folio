@@ -10,6 +10,9 @@ import { ActionSheet, EmojiPicker, Sheet, useToast, useDialog, ago } from '../co
 import { useSettings } from '../lib/settings'
 import { pageToMarkdown, download } from '../lib/markdown'
 import { PageIcon } from './Home'
+import PageAI from './PageAI'
+import { registerFlusher, onAiEdit, lastAiEdit, clearAiEdit } from '../ai/bus'
+import type { Editor as TEditor } from '@tiptap/react'
 import './page.css'
 
 function Crumbs({ page }: { page: Page }) {
@@ -46,6 +49,34 @@ export default function PageView() {
   const [title, setTitle] = useState<string | null>(null)
   const titleT = useRef<number>(0)
   useEffect(() => { setTitle(null) }, [id])
+  const edRef = useRef<TEditor | null>(null)
+  const [aiN, setAiN] = useState(0)
+  const [edFocus, setEdFocus] = useState(false)
+  const flushRef = useRef<() => Promise<void>>(async () => {})
+  useEffect(() => registerFlusher(id, () => flushRef.current()), [id])
+  const applyMarks = (idx: number[]) => {
+    const e = edRef.current; if (!e) return
+    ;(e.storage as any).aiMarks.idx = idx
+    e.view.dispatch(e.state.tr.setMeta('aiMarks', true))
+  }
+  useEffect(() => {
+    setAiN(lastAiEdit(id)?.changed.length || 0)
+    return onAiEdit(async ev => {
+      if (ev.pageId !== id) return
+      const fresh = await db.pages.get(id)
+      const e = edRef.current
+      if (e && fresh) { clearTimeout(saveT.current); pending.current = null; e.commands.setContent((fresh.content as object) || '', { emitUpdate: false }); applyMarks(ev.changed) }
+      setAiN(ev.changed.length)
+    })
+  }, [id]) // eslint-disable-line
+  const undoAi = async () => {
+    const ev = lastAiEdit(id); if (!ev) return
+    await snapshot(id)
+    await updatePage(id, { content: ev.prev, text: ev.prevText })
+    edRef.current?.commands.setContent((ev.prev as object) || '', { emitUpdate: false })
+    applyMarks([]); clearAiEdit(id); setAiN(0); toast('已撤销 AI 的修改')
+  }
+  const keepAi = () => { applyMarks([]); clearAiEdit(id); setAiN(0) }
 
   useEffect(() => { if (id) db.pages.update(id, { visitedAt: Date.now() }) }, [id])
   useEffect(() => { if (isNew && titleRef.current) titleRef.current.focus() }, [isNew, page?.id])
@@ -57,6 +88,7 @@ export default function PageView() {
     const p = pending.current; pending.current = null
     await updatePage(id, { content: p.content, text: p.text }); snapshot(id)
   }
+  flushRef.current = async () => { clearTimeout(saveT.current); await flush() }
   useEffect(() => () => { clearTimeout(saveT.current); flush() }, [id]) // eslint-disable-line
   useEffect(() => { const f = () => { if (document.visibilityState === 'hidden') flush() }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f) }) // eslint-disable-line
 
@@ -135,8 +167,14 @@ export default function PageView() {
       </div>
 
       {page.kind === 'database' ? <DatabaseView page={page} /> : (
-        <Editor key={page.id} content={page.content} onChange={onChange} pluginOn={s.vizPlugin} onNewSubPage={newSub} autofocus={false} />
+        <Editor key={page.id} content={page.content} onChange={onChange} pluginOn={s.vizPlugin} onNewSubPage={newSub} autofocus={false}
+          onReady={e => { edRef.current = e; const ev = lastAiEdit(id); if (ev) setTimeout(() => applyMarks(ev.changed), 0) }} onFocusChange={setEdFocus} />
       )}
+      {aiN > 0 && page.kind === 'page' && (
+        <div className="ai-banner glass" role="status"><span className="dot" />AI 改了 {aiN} 处
+          <button onClick={undoAi}><ArrowCounterClockwise size={14} />撤销</button><button className="b" onClick={keepAi}>保留</button></div>
+      )}
+      {!page.deletedAt && <PageAI page={page} hidden={edFocus} onUndo={undoAi} canUndo={aiN > 0} />}
 
       <input ref={coverRef} type="file" accept="image/*" hidden onChange={async e => {
         const f = e.target.files?.[0]; e.target.value = ''; if (f) updatePage(page.id, { cover: await fileToDataURL(f, 1400) })

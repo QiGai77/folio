@@ -1,8 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate } from 'react-router-dom'
-import { PencilSimpleLine, TreeStructure, ChartLine, FlowArrow, Cpu, Shapes, CaretRight } from '@phosphor-icons/react'
+import { PencilSimpleLine, TreeStructure, ChartLine, FlowArrow, Cpu, Shapes, CaretRight, Plus, Lightning, FlowArrow as Flow } from '@phosphor-icons/react'
 import { useSettings, setSetting } from '../lib/settings'
-import { createPage } from '../db'
+import { createPage, db } from '../db'
+import { ensureSkills } from '../ai/skills'
+import { SkillIcon } from '../ai/ui'
 import { VIZ, blankData, type VizTool } from '../plugins/registry'
 import { Toggle, Sheet } from '../components/ui'
 import './plugins.css'
@@ -15,6 +18,11 @@ export default function Plugins() {
   const s = useSettings()
   const nav = useNavigate()
   const [info, setInfo] = useState(false)
+  useEffect(() => { ensureSkills() }, [])
+  const skills = useLiveQuery(() => db.skills.orderBy('order').toArray(), []) || []
+  const workflows = useLiveQuery(() => db.workflows.orderBy('order').toArray(), []) || []
+  const sname = (id: string) => skills.find(s => s.id === id)?.name || '?'
+  const TOOLN: Record<string, string> = { page: '改页面', database: '写数据库' }
   const newWith = async (tool: VizTool) => {
     const meta = VIZ.find(v => v.id === tool)!
     const p = await createPage({
@@ -49,6 +57,42 @@ export default function Plugins() {
             </button>
           ))}
         </div>
+      </section>
+
+      <section className="plug pad">
+        <div className="plug-head">
+          <span className="plug-ic" style={{ background: '#F1F1EF', color: 'var(--tx)' }}><Lightning size={26} weight="duotone" /></span>
+          <div className="grow">
+            <div className="serif" style={{ fontWeight: 700, fontSize: 18 }}>AI 技能</div>
+            <div className="faint" style={{ fontSize: 13, marginTop: 2 }}>在 AI 输入框里输入 / 调用 · {skills.length} 个</div>
+          </div>
+        </div>
+        {skills.map(s => (
+          <button key={s.id} className="tool-row" onClick={() => nav(`/plugins/skill/${s.id}`)}>
+            <span className="tool-ic"><SkillIcon name={s.icon} size={20} /></span>
+            <span className="grow"><span className="tool-t">{s.name}</span><span className="tool-d">{s.desc}</span></span>
+            {s.tools.filter(t => t !== 'read').map(t => <span key={t} className="tool-slash">{TOOLN[t]}</span>)}
+            <CaretRight size={14} color="var(--tx4)" />
+          </button>
+        ))}
+        <button className="tool-row add-row" onClick={() => nav('/plugins/skill/new')}><span className="tool-ic"><Plus size={18} /></span><span className="tool-t">新建技能</span></button>
+      </section>
+
+      <section className="plug pad" style={{ paddingBottom: 12 }}>
+        <div className="plug-head">
+          <span className="plug-ic" style={{ background: '#F1F1EF', color: 'var(--tx)' }}><Flow size={26} weight="duotone" /></span>
+          <div className="grow">
+            <div className="serif" style={{ fontWeight: 700, fontSize: 18 }}>工作流</div>
+            <div className="faint" style={{ fontSize: 13, marginTop: 2 }}>把几个技能串起来，一次跑完</div>
+          </div>
+        </div>
+        {workflows.map(w => (
+          <button key={w.id} className="tool-row" onClick={() => nav(`/plugins/workflow/${w.id}`)}>
+            <span className="grow"><span className="tool-t">{w.name}</span><span className="tool-d">{w.steps.map(sname).join(' → ')}</span></span>
+            <CaretRight size={14} color="var(--tx4)" />
+          </button>
+        ))}
+        <button className="tool-row add-row" onClick={() => nav('/plugins/workflow/new')}><span className="tool-ic"><Plus size={18} /></span><span className="tool-t">新建工作流</span></button>
       </section>
 
       <Sheet open={info} onClose={() => setInfo(false)} title="可视化工具">

@@ -67,3 +67,4 @@
 .flt { padding: 10px; border: 1px solid var(--div); border-radius: 10px; margin-bottom: 8px; }
 .tl-bar.narrow { padding: 0; overflow: visible; }
 .tl-out { position: absolute; left: calc(100% + 8px); white-space: nowrap; color: var(--tx); font-size: 12.5px; }
+.ai-dot { display: inline-block; width: 6px; height: 6px; border-radius: 3px; background: var(--blue); flex: none; margin-left: 2px; }

@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate, useParams } from 'react-router-dom'
-import { List, NotePencil, Plus, SlidersHorizontal, CaretDown, ArrowUp, Stop, Copy, FilePlus, ArrowSquareIn, ArrowClockwise, X, Check, Brain, At, BookOpen, Palette, FileText, Trash, PencilSimple, Lightning } from '@phosphor-icons/react'
-import { db, uid, ensureDefaults, type Msg, type ModelCfg, type Page } from '../db'
-import { streamChat, type ChatMsg } from '../ai/client'
+import { List, NotePencil, Plus, SlidersHorizontal, CaretDown, ArrowUp, Stop, Copy, FilePlus, ArrowSquareIn, ArrowClockwise, X, Check, Brain, At, Trash, PencilSimple, Lightning } from '@phosphor-icons/react'
+import { db, uid, ensureDefaults, type Msg, type ModelCfg, type Skill, type Workflow } from '../db'
+import { runAgent } from '../ai/agent'
+import { ensureSkills, WORKFLOW_HINT } from '../ai/skills'
+import { AiRail, SkillPop, RunCard, SkillIcon, usePress } from '../ai/ui'
+import VoiceMode from '../ai/VoiceMode'
 import { useSettings, setSetting } from '../lib/settings'
 import { renderMarkdownSafe } from '../lib/markdown'
 import { appendMarkdown, pageFromMarkdown } from '../lib/append'
@@ -23,18 +26,7 @@ function greeting(name: string) {
   return name ? `${g}，${name}` : g
 }
 
-const SYSTEM = `你是 Folio 笔记里的学习助手，帮用户学习工科课程。
-- 用简体中文回答，先给结论，再给推导或步骤。
-- 数学公式用 LaTeX：行内用 $...$，独立公式用 $$...$$。
-- 用户附上的页面内容放在 <page> 标签里，回答时以它们为准；页面里没有的信息要明确说明。
-- 不要编造教材页码、引用或数据。`
-
-const CHIPS = [
-  { icon: <BookOpen size={16} />, label: '讲解知识点', prompt: '请用直观的方式讲解这个知识点，并给一个例子：' },
-  { icon: <NotePencil size={16} />, label: '出练习题', prompt: '根据我附上的页面，出 5 道由易到难的练习题，最后附答案和简要解析。' },
-  { icon: <Palette size={16} />, label: '画个图', prompt: '把这个概念整理成思维导图大纲（第一行是中心主题，用两个空格缩进表示层级），放在 ```mindmap 代码块里：' },
-  { icon: <FileText size={16} />, label: '总结页面', prompt: '把我附上的页面压缩成一页考前讲义：核心公式、结论、易错点。' },
-]
+type Pick = { kind: 'skill'; s: Skill } | { kind: 'wf'; w: Workflow } | null
 
 export default function AI() {
   const { chatId } = useParams()
@@ -46,11 +38,14 @@ export default function AI() {
   const [busy, setBusy] = useState<AbortController | null>(null)
   const [drawer, setDrawer] = useState(false); const [picker, setPicker] = useState(false); const [tools, setTools] = useState(false); const [atOpen, setAtOpen] = useState(false)
   const [insert, setInsert] = useState<Msg | null>(null)
+  const [pick, setPick] = useState<Pick>(null); const [pop, setPop] = useState(false); const [voice, setVoice] = useState(false)
   const [chatMenu, setChatMenu] = useState<string | null>(null)
   const ta = useRef<HTMLTextAreaElement>(null)
   const bottom = useRef<HTMLDivElement>(null)
 
-  useEffect(() => { ensureDefaults() }, [])
+  useEffect(() => { ensureDefaults(); ensureSkills() }, [])
+  const skills = useLiveQuery(() => db.skills.orderBy('order').toArray(), []) || []
+  const workflows = useLiveQuery(() => db.workflows.orderBy('order').toArray(), []) || []
   const models = useLiveQuery(() => db.models.orderBy('order').toArray(), []) || []
   const chat = useLiveQuery(() => chatId ? db.chats.get(chatId) : undefined, [chatId])
   const msgs = useLiveQuery(() => chatId ? db.msgs.where('chatId').equals(chatId).sortBy('createdAt') : [], [chatId]) || []
@@ -62,61 +57,78 @@ export default function AI() {
   useEffect(() => { bottom.current?.scrollIntoView({ block: 'end' }) }, [msgs.length, msgs[msgs.length - 1]?.content.length])
   useEffect(() => { const el = ta.current; if (el) { el.style.height = 'auto'; el.style.height = Math.min(160, el.scrollHeight) + 'px' } }, [text])
 
-  const run = async (cid: string, history: Msg[], contextIds: string[]) => {
-    if (!model) return
-    const pages = (await db.pages.bulkGet(contextIds)).filter(Boolean) as Page[]
-    const ctxText = pages.map(p => `<page title="${(p.title || '无标题').replace(/"/g, "'")}">\n${(p.text || '').slice(0, 16000)}\n</page>`).join('\n')
-    const today = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })
-    const msgsOut: ChatMsg[] = [{ role: 'system', content: SYSTEM + `\n今天是 ${today}。` + (ctxText ? '\n\n用户附上的页面：\n' + ctxText : '') },
-      ...history.filter(m => !m.error).map(m => ({ role: m.role as 'user' | 'assistant', content: m.content }))]
-    const aid = uid(); const t0 = Date.now()
-    await db.msgs.add({ id: aid, chatId: cid, role: 'assistant', content: '', reasoning: '', createdAt: Date.now() })
+  const confirm = (m: string) => dlg.confirm(m + '，可以吗？', '允许')
+  const run = async (cid: string, history: Msg[], contextIds: string[], p: Pick = null, voiceMode = false): Promise<string> => {
+    if (!model) return ''
     const ctl = new AbortController(); setBusy(ctl)
-    let content = '', reasoning = '', last = 0
+    let lastId = ''
     try {
-      await streamChat(model, msgsOut, s.proxyUrl, ev => {
-        content += ev.content || ''; reasoning += ev.reasoning || ''
-        if (Date.now() - last > 60) { last = Date.now(); db.msgs.update(aid, { content, reasoning }) }
-      }, ctl.signal)
-      await db.msgs.update(aid, { content, reasoning, secs: Math.round((Date.now() - t0) / 1000) })
-    } catch (e) {
-      if ((e as Error).name === 'AbortError') await db.msgs.update(aid, { content: content || '（已停止）', reasoning })
-      else await db.msgs.update(aid, { content, reasoning, error: (e as Error).message })
-    } finally {
-      setBusy(null)
-      await db.chats.update(cid, { updatedAt: Date.now() })
-    }
+      if (p?.kind === 'wf') {
+        let hist = history
+        const steps = p.w.steps.map(id => skills.find(s => s.id === id)).filter(Boolean) as Skill[]
+        for (let i = 0; i < steps.length; i++) {
+          if (ctl.signal.aborted) break
+          const sk = steps[i]
+          lastId = await runAgent({ chatId: cid, model, history: hist, contextIds, skill: sk, extra: `这是工作流「${p.w.name}」的第 ${i + 1}/${steps.length} 步。${WORKFLOW_HINT[sk.id] || ''}`, signal: ctl.signal, confirm, voice: voiceMode })
+          const am = await db.msgs.get(lastId)
+          if (am?.error) break
+          hist = [...hist, am!, { id: uid(), chatId: cid, role: 'user', content: '继续下一步。', createdAt: Date.now() }]
+        }
+      } else {
+        lastId = await runAgent({ chatId: cid, model, history, contextIds, skill: p?.kind === 'skill' ? p.s : undefined, signal: ctl.signal, confirm, voice: voiceMode })
+      }
+    } finally { setBusy(null) }
+    const m = lastId ? await db.msgs.get(lastId) : undefined
+    if (m?.error) throw new Error(m.error)
+    return m?.content || ''
   }
 
+  const ensureChat = async (title: string) => {
+    if (chatId) return chatId
+    const cid = uid()
+    await db.chats.add({ id: cid, title: title.replace(/\s+/g, ' ').slice(0, 24), modelId: model!.id, createdAt: Date.now(), updatedAt: Date.now() })
+    nav(`/ai/${cid}`, { replace: true })
+    return cid
+  }
   const send = async (override?: string) => {
-    const body = (override ?? text).trim()
-    if (!body || busy || !model) return
-    let cid = chatId
-    if (!cid) {
-      cid = uid()
-      await db.chats.add({ id: cid, title: body.replace(/\s+/g, ' ').slice(0, 24), modelId: model.id, createdAt: Date.now(), updatedAt: Date.now() })
-      nav(`/ai/${cid}`, { replace: true })
-    }
-    const um: Msg = { id: uid(), chatId: cid, role: 'user', content: body, contextPages: ctxPages, createdAt: Date.now() }
+    let body = (override ?? text).trim()
+    if ((!body && !pick) || busy || !model) return
+    if (!body && pick) body = pick.kind === 'skill' ? pick.s.name : `运行工作流「${pick.w.name}」`
+    const cid = await ensureChat(body)
+    const um: Msg = { id: uid(), chatId: cid, role: 'user', content: body, contextPages: ctxPages, createdAt: Date.now(), skillId: pick?.kind === 'skill' ? pick.s.id : undefined, workflowId: pick?.kind === 'wf' ? pick.w.id : undefined }
     await db.msgs.add(um)
     setText('')
     const all = [...(chatId ? msgs : []), um]
     const ctxIds = [...new Set(all.flatMap(m => m.role === 'user' ? m.contextPages || [] : []))]
-    setCtxPages([])
-    run(cid, all, ctxIds)
+    setCtxPages([]); const p = pick; setPick(null)
+    run(cid, all, ctxIds, p).catch(() => {})
+  }
+  const voiceRun = async (said: string) => {
+    const cid = await ensureChat(said)
+    const prev = await db.msgs.where('chatId').equals(cid).sortBy('createdAt')
+    const um: Msg = { id: uid(), chatId: cid, role: 'user', content: said, contextPages: ctxPages, createdAt: Date.now(), voice: true }
+    await db.msgs.add(um)
+    const all = [...prev, um]
+    const ctxIds = [...new Set(all.flatMap(m => m.role === 'user' ? m.contextPages || [] : []))]
+    return run(cid, all, ctxIds, null, true)
   }
   const regen = async (m: Msg) => {
     if (busy || !chatId) return
     const idx = msgs.findIndex(x => x.id === m.id)
     const hist = msgs.slice(0, idx)
     await db.msgs.bulkDelete(msgs.slice(idx).map(x => x.id))
-    run(chatId, hist, [...new Set(hist.flatMap(x => x.role === 'user' ? x.contextPages || [] : []))])
+    const lastU = [...hist].reverse().find(x => x.role === 'user')
+    const sk = lastU?.skillId ? skills.find(s => s.id === lastU.skillId) : undefined
+    const wf = lastU?.workflowId ? workflows.find(w => w.id === lastU.workflowId) : undefined
+    run(chatId, hist, [...new Set(hist.flatMap(x => x.role === 'user' ? x.contextPages || [] : []))], wf ? { kind: 'wf', w: wf } : sk ? { kind: 'skill', s: sk } : null).catch(() => {})
   }
   const setModel = async (id: string) => {
     if (chatId) await db.chats.update(chatId, { modelId: id })
     else await setSetting('defaultModel', id)
     setPicker(false)
   }
+  const press = usePress(() => setAtOpen(true), () => { busy?.abort(); setVoice(true) })
+  const newChat = () => { busy?.abort(); setCtxPages([]); setPick(null); nav('/ai') }
   const toggleThinking = async () => { if (model) await db.models.update(model.id, { thinking: !model.thinking }) }
   const empty = !chatId || !msgs.length
 
@@ -125,8 +137,9 @@ export default function AI() {
       <header className="ai-head pad">
         <button className="icon-btn" onClick={() => setDrawer(true)} aria-label="对话记录"><List size={24} color="var(--tx)" /></button>
         <span className="grow ellipsis ai-title">{!empty && chat ? chat.title : ''}</span>
-        <button className="icon-btn" onClick={() => { busy?.abort(); setCtxPages([]); nav('/ai') }} aria-label="新对话"><NotePencil size={24} color="var(--tx)" /></button>
+        <span style={{ width: 96 }} />
       </header>
+      <AiRail onNew={newChat} />
 
       {empty ? (
         <div className="ai-hello">
@@ -138,7 +151,7 @@ export default function AI() {
           {msgs.map(m => m.role === 'user' ? (
             <UserMsg key={m.id} m={m} />
           ) : (
-            <AssistantMsg key={m.id} m={m} live={!!busy && m.id === msgs[msgs.length - 1]?.id}
+            <AssistantMsg key={m.id} m={m} skill={skills.find(s => s.id === m.skillId)} onOpenPage={id => nav(`/p/${id}`)} live={!!busy && m.id === msgs[msgs.length - 1]?.id}
               onCopy={() => { navigator.clipboard.writeText(m.content); toast('已复制') }}
               onInsert={() => setInsert(m)} onRegen={() => regen(m)} />
           ))}
@@ -147,9 +160,18 @@ export default function AI() {
       )}
 
       <div className="ai-dock">
-        {empty && (
+        {pop && <SkillPop skills={skills} workflows={workflows} cur={pick?.kind === 'skill' ? pick.s.id : pick?.w.id}
+          onPick={s => { setPick({ kind: 'skill', s }); setPop(false); ta.current?.focus() }}
+          onPickWf={w => { setPick({ kind: 'wf', w }); setPop(false); ta.current?.focus() }}
+          onManage={() => { setPop(false); nav('/plugins') }}
+          footer={<div className="pop-foot">
+            <button className={model?.thinking ? 'on' : ''} disabled={model?.provider !== 'deepseek'} onClick={toggleThinking}><Brain size={16} />深度思考</button>
+            <button onClick={() => { setPop(false); setAtOpen(true) }}><At size={16} />附上页面</button>
+            <button onClick={() => { setPop(false); setTools(true) }}><SlidersHorizontal size={16} />更多</button>
+          </div>} />}
+        {empty && !pop && (
           <div className="chips">
-            {CHIPS.map(c => <button key={c.label} className="chip" onClick={() => { setText(c.prompt); ta.current?.focus() }}>{c.icon}{c.label}</button>)}
+            {skills.slice(0, 4).map(s => <button key={s.id} className="chip" onClick={() => { setPick({ kind: 'skill', s }); ta.current?.focus() }}><SkillIcon name={s.icon} size={16} />{s.name}</button>)}
           </div>
         )}
         <div className="composer glass">
@@ -158,21 +180,27 @@ export default function AI() {
               {ctxObjs.map(p => p && <span key={p.id} className="ctx-chip"><PageIcon p={p} size={14} /><span className="ellipsis">{p.title || '无标题'}</span><button onClick={() => setCtxPages(ctxPages.filter(x => x !== p.id))} aria-label="移除"><X size={12} /></button></span>)}
             </div>
           )}
-          <textarea ref={ta} rows={1} value={text} placeholder="问点什么，或 @ 一个页面" onChange={e => {
+          <div className="comp-in">
+          {pick && <span className="pick-tok"><span>/{pick.kind === 'skill' ? pick.s.name : pick.w.name}</span><button onClick={() => setPick(null)} aria-label="取消技能"><X size={11} weight="bold" /></button></span>}
+          <textarea ref={ta} rows={1} value={text} placeholder={pick ? (pick.kind === 'skill' ? pick.s.desc : pick.w.desc) : '问点什么，输入 / 用技能，@ 附上页面'} onChange={e => {
             const v = e.target.value
             if (v.endsWith('@') && !text.endsWith('@')) { setAtOpen(true); setText(v.slice(0, -1)); return }
+            if (v === '/' && !text) { setPop(true); setText(''); return }
             setText(v)
-          }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia('(pointer:fine)').matches) { e.preventDefault(); send() } }} />
+          }} onFocus={() => setPop(false)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia('(pointer:fine)').matches) { e.preventDefault(); send() }
+            if (e.key === 'Backspace' && !text && pick) setPick(null) }} />
+          </div>
           <div className="comp-row">
-            <button className="cbtn" onClick={() => setAtOpen(true)} aria-label="附上页面"><Plus size={18} /></button>
-            <button className={'cbtn' + (model?.thinking ? ' on' : '')} onClick={() => setTools(true)} aria-label="选项"><SlidersHorizontal size={18} /></button>
+            {press.holding && <div className="hold-hint">松手开始语音 · 上滑取消</div>}
+            <button className={'cbtn plus' + (press.holding ? ' holding' : '')} {...press.bind} aria-label="附上页面（长按语音）"><Plus size={18} /></button>
+            <button className={'cbtn' + (pop ? ' dark' : '')} onClick={() => setPop(!pop)} aria-label="技能与工作流"><SlidersHorizontal size={18} /></button>
             <span className="grow" />
             <button className="model-btn" onClick={() => setPicker(true)}>
               <ModelLogo m={model} /><span className="ellipsis">{model?.name || '选择模型'}</span><CaretDown size={12} color="var(--tx2)" />
             </button>
             {busy
               ? <button className="send on" onClick={() => busy.abort()} aria-label="停止"><Stop size={16} weight="fill" /></button>
-              : <button className={'send' + (text.trim() ? ' on' : '')} disabled={!text.trim()} onClick={() => send()} aria-label="发送"><ArrowUp size={20} weight="bold" /></button>}
+              : <button className={'send' + (text.trim() || pick ? ' on' : '')} disabled={!text.trim() && !pick} onClick={() => send()} aria-label="发送"><ArrowUp size={20} weight="bold" /></button>}
           </div>
         </div>
       </div>
@@ -235,6 +263,7 @@ export default function AI() {
       </Sheet>
 
       <InsertSheet msg={insert} onClose={() => setInsert(null)} />
+      <VoiceMode open={voice} onClose={() => setVoice(false)} run={(said) => voiceRun(said)} />
     </div>
   )
 }
@@ -249,20 +278,25 @@ function UserMsg({ m }: { m: Msg }) {
   )
 }
 
-function AssistantMsg({ m, live, onCopy, onInsert, onRegen }: { m: Msg; live: boolean; onCopy: () => void; onInsert: () => void; onRegen: () => void }) {
+function AssistantMsg({ m, live, onCopy, onInsert, onRegen, skill, onOpenPage }: { m: Msg; live: boolean; onCopy: () => void; onInsert: () => void; onRegen: () => void; skill?: Skill; onOpenPage: (id: string) => void }) {
   const [showR, setShowR] = useState(false)
   const html = useMemo(() => renderMarkdownSafe(m.content), [m.content])
   const secs = m.secs
   return (
-    <div className="amsg">
+    <div className="amsg" onClick={e => {
+      const b = (e.target as HTMLElement).closest('[data-copy]'); if (!b) return
+      const code = b.closest('.codeb')?.querySelector('code')?.textContent || ''
+      navigator.clipboard?.writeText(code); b.classList.add('ok'); setTimeout(() => b.classList.remove('ok'), 1200)
+    }}>
       {!!m.reasoning && (
         <button className="think" onClick={() => setShowR(!showR)}>
           <Brain size={15} />{live && !m.content ? '正在思考…' : `已思考${secs ? ` ${secs} 秒` : ''}`}<CaretDown size={11} style={{ transform: showR ? 'rotate(180deg)' : undefined }} />
         </button>
       )}
       {showR && m.reasoning && <div className="think-body">{m.reasoning}</div>}
-      {live && !m.content && !m.reasoning && <div className="dots"><i /><i /><i /></div>}
-      <div className="answer serif" dangerouslySetInnerHTML={{ __html: html }} />
+      {!!m.steps?.length && <RunCard steps={m.steps} title={skill ? `技能 · ${skill.name}` : undefined} onOpen={onOpenPage} />}
+      {live && !m.content && !m.reasoning && !m.steps?.length && <div className="dots"><i /><i /><i /></div>}
+      <div className={'answer serif' + (live && m.content ? ' streaming' : '')} dangerouslySetInnerHTML={{ __html: html }} />
       {m.error && <div className="ai-err">{m.error}</div>}
       {!live && (
         <div className="a-acts">

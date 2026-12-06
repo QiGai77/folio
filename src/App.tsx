@@ -8,6 +8,7 @@ import AI from './pages/AI'
 import Plugins from './pages/Plugins'
 import Me from './pages/Me'
 import Settings from './pages/Settings'
+import { SkillEdit, WorkflowEdit } from './pages/SkillEdit'
 import { useSettings, applyAppearance } from './lib/settings'
 import { ensureDefaults } from './db'
 import './pages/me.css'
@@ -17,7 +18,7 @@ function Shell() {
   const s = useSettings()
   useEffect(() => { applyAppearance(s) }, [s.bodyFont, s.bodySize]) // eslint-disable-line
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
-  const showTab = !pathname.startsWith('/p/') && !pathname.startsWith('/me/')
+  const showTab = !pathname.startsWith('/p/') && !pathname.startsWith('/me/') && !pathname.startsWith('/ai') && !pathname.startsWith('/plugins/')
   return (
     <div className="app">
       <Routes>
@@ -26,6 +27,8 @@ function Shell() {
         <Route path="/ai" element={<AI />} />
         <Route path="/ai/:chatId" element={<AI />} />
         <Route path="/plugins" element={<Plugins />} />
+        <Route path="/plugins/skill/:id" element={<SkillEdit />} />
+        <Route path="/plugins/workflow/:id" element={<WorkflowEdit />} />
         <Route path="/me" element={<Me />} />
         <Route path="/me/:section" element={<Settings />} />
         <Route path="*" element={<Home />} />

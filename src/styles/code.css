@@ -1,0 +1,38 @@
+/* ---------- code blocks (editor + AI answers), Notion light palette ---------- */
+.codeb { position: relative; margin: 10px 0; border-radius: 10px; background: #F7F6F3; border: 1px solid rgba(233,233,231,.7); }
+.cb-head { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 6px 0 10px; font-family: var(--ui); font-size: 12px; color: var(--tx2); user-select: none; }
+.cb-lang { position: relative; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 7px; border-radius: 6px; cursor: pointer; font-weight: 500; }
+.cb-lang:active, .cb-lang:hover { background: rgba(55,53,47,.07); }
+.cb-lang select { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 16px; }
+.cb-lines { color: var(--tx3); font-size: 11.5px; }
+.cb-btn { width: 28px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: var(--tx2); }
+.cb-btn:active, .cb-btn:hover { background: rgba(55,53,47,.07); }
+.codeb pre, .prose .codeb pre { margin: 0 !important; background: none !important; padding: 2px 14px 14px !important; border-radius: 0; overflow-x: auto; font-size: 13.5px; line-height: 1.62; }
+.codeb code, .prose .codeb pre code { font-family: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace !important; color: #37352F; background: none; padding: 0; font-size: inherit; white-space: pre; tab-size: 4; }
+.codeb.folded pre { max-height: calc(18 * 1.62em + 4px); overflow-y: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.cb-fold { display: flex; align-items: center; justify-content: center; gap: 5px; width: 100%; height: 32px; font-family: var(--ui); font-size: 12.5px; color: var(--tx2); border-top: 1px solid rgba(233,233,231,.8); }
+
+/* answer (markdown) code */
+.answer .codeb pre { padding-top: 2px; }
+
+/* token colours — tuned to Notion's light code theme */
+.hljs-comment, .hljs-quote { color: #9B9A97; font-style: italic; }
+.hljs-keyword, .hljs-selector-tag, .hljs-built_in.hljs-keyword, .hljs-meta .hljs-keyword, .hljs-doctag { color: #C1557D; }
+.hljs-string, .hljs-regexp, .hljs-addition, .hljs-meta .hljs-string, .hljs-char.escape_ { color: #448C27; }
+.hljs-number, .hljs-literal, .hljs-symbol, .hljs-bullet { color: #B0631F; }
+.hljs-title, .hljs-title.function_, .hljs-section, .hljs-selector-id { color: #2B6CB0; }
+.hljs-title.class_, .hljs-type, .hljs-class .hljs-title { color: #8A5CB8; }
+.hljs-built_in, .hljs-variable.language_ { color: #0E7C86; }
+.hljs-attr, .hljs-attribute, .hljs-property, .hljs-variable, .hljs-template-variable, .hljs-params { color: #37352F; }
+.hljs-name, .hljs-tag, .hljs-selector-class { color: #2B6CB0; }
+.hljs-meta, .hljs-meta .hljs-meta-keyword { color: #787774; }
+.hljs-deletion { color: #CD5A50; background: #FFF1EF; }
+.hljs-addition { background: #EEF7EA; }
+.hljs-emphasis { font-style: italic; } .hljs-strong { font-weight: 700; }
+.hljs-link { color: #2383E2; text-decoration: underline; }
+.hljs-operator, .hljs-punctuation { color: #787774; }
+
+/* AI-changed blocks */
+.prose > .ai-changed { position: relative; background: linear-gradient(180deg, rgba(35,131,226,.06), rgba(35,131,226,.03)); border-radius: 6px; box-shadow: -10px 0 0 rgba(35,131,226,.045), 10px 0 0 rgba(35,131,226,.045); }
+.prose > .ai-changed::before { content: ''; position: absolute; left: -12px; top: 3px; bottom: 3px; width: 3px; border-radius: 2px; background: var(--blue); }
+.cb-btn.ok { color: #0F7B6C; }

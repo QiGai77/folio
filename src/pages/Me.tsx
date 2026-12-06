@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate } from 'react-router-dom'
-import { CaretRight, Sparkle, TextAa, Trash, DownloadSimple, UploadSimple, Info, PencilSimple, HardDrives, Clock } from '@phosphor-icons/react'
+import { CaretRight, Sparkle, TextAa, Trash, DownloadSimple, UploadSimple, Info, PencilSimple, HardDrives, Clock, Waveform } from '@phosphor-icons/react'
 import { db } from '../db'
 import { useSettings, setSetting } from '../lib/settings'
 import { useDialog, useToast, ago } from '../components/ui'
@@ -73,6 +73,7 @@ export default function Me() {
 
       <p className="sec-label pad" style={{ margin: '22px 0 2px' }}>设置</p>
       <Row icon={<Sparkle size={21} />} label="模型与 API" value={`${models ?? 1} 个模型`} onClick={() => nav('/me/models')} />
+      <Row icon={<Waveform size={21} />} label="AI 权限与语音" value={s.aiWrite ? (s.aiConfirm ? '修改前确认' : '可直接修改') : '只读'} onClick={() => nav('/me/ai')} />
       <Row icon={<TextAa size={21} />} label="外观与字体" value={s.bodyFont === 'serif' ? '衬线' : '无衬线'} onClick={() => nav('/me/settings')} />
       <Row icon={<Trash size={21} />} label="回收站" value={stats?.trash ? `${stats.trash} 项` : ''} onClick={() => nav('/me/trash')} />
 

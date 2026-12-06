@@ -1,0 +1,81 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci --legacy-peer-deps
+
+      - name: Build web
+        run: npm run build
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Sync Capacitor
+        run: npx cap sync android
+
+      - name: Version
+        id: v
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "name=$V" >> $GITHUB_OUTPUT
+
+      - name: Build signed APK
+        working-directory: android
+        env:
+          VERSION_NAME: ${{ steps.v.outputs.name }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk ../Folio-${{ steps.v.outputs.name }}.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Folio-${{ steps.v.outputs.name }}-apk
+          path: Folio-*.apk
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.v.outputs.name }}
+          name: Folio ${{ steps.v.outputs.name }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          overwrite_files: true
+          files: Folio-*.apk
+          body: |
+            安卓安装包（Android 7.0 及以上）。下载 `Folio-${{ steps.v.outputs.name }}.apk`，在手机上打开安装；第一次安装需要允许「安装未知来源应用」。
+
+            这一版新增：
+            - AI 页：导航收进右上角，新建对话常驻；技能与工作流（输入 / 调用）
+            - AI 可以直接新建、修改页面和数据库，改过的地方标蓝，可一键撤销
+            - 长按输入框的 + 进入语音对话，直接改当前页面
+            - 页面右下角 ✦：在当前页直接问 AI、让 AI 改
+            - 代码块按语言高亮（Python、C/C++、MATLAB、Verilog、VHDL 等），可切换语言、复制、折叠
+
+            构建 ${{ github.run_number }} · ${{ github.sha }}

@@ -50,6 +50,33 @@ function Appearance() {
   )
 }
 
+/* ------------------------------ AI & voice ------------------------------ */
+function AiSettings() {
+  const s = useSettings()
+  const R = ({ k, t, d, dis }: { k: 'aiWrite' | 'aiConfirm' | 'voiceSpeak'; t: string; d: string; dis?: boolean }) => (
+    <div className="list-row" style={{ minHeight: 62, opacity: dis ? .45 : 1 }}>
+      <span className="grow"><span style={{ display: 'block', fontSize: 15.5 }}>{t}</span><span className="faint" style={{ fontSize: 12.5, lineHeight: 1.5 }}>{d}</span></span>
+      <Toggle on={!!s[k]} onChange={v => !dis && setSetting(k, v)} label={t} />
+    </div>
+  )
+  return (
+    <>
+      <Top title="AI 权限与语音" />
+      <p className="sec-label pad" style={{ margin: '18px 0 2px' }}>权限</p>
+      <R k="aiWrite" t="允许 AI 修改笔记" d="新建页面、直接改正文、写入数据库。关掉后 AI 只能读取和回答。" />
+      <R k="aiConfirm" t="每次修改前先问我" d="关掉时 AI 直接改，改过的地方会标蓝，可以一键撤销。" dis={!s.aiWrite} />
+      <p className="faint pad" style={{ fontSize: 12.5, lineHeight: 1.7, margin: '8px 0 0' }}>AI 每次修改页面前都会自动存一个历史版本，可以在页面的「页面历史」里找回。数据库里 AI 写入的行会带一个小蓝点。</p>
+      <p className="sec-label pad" style={{ margin: '26px 0 2px' }}>语音</p>
+      <R k="voiceSpeak" t="朗读 AI 的回答" d="语音模式下用系统语音读出回答，读完自动继续听。" />
+      <div className="pad" style={{ opacity: s.voiceSpeak ? 1 : .45 }}>
+        <p className="sec-label" style={{ margin: '14px 0 8px' }}>语速 · {s.voiceRate.toFixed(1)}×</p>
+        <input type="range" min={0.6} max={1.8} step={0.1} value={s.voiceRate} disabled={!s.voiceSpeak} onChange={e => setSetting('voiceRate', Number(e.target.value))} style={{ width: '100%' }} />
+      </div>
+      <p className="faint pad" style={{ fontSize: 12.5, lineHeight: 1.7, marginTop: 14 }}>在 AI 页或页面右下角的 ✦ 里，长按输入框左边的 + 进入语音。语音识别用的是系统或浏览器自带的服务，网页版请用 Chrome 或 Edge。</p>
+    </>
+  )
+}
+
 /* ------------------------------ models ------------------------------ */
 function ModelForm({ m, onClose }: { m: ModelCfg | null; onClose: () => void }) {
   const toast = useToast(); const dlg = useDialog(); const s = useSettings()
@@ -202,7 +229,7 @@ export default function Settings() {
   const { section } = useParams()
   return (
     <div className="screen no-tab settings">
-      {section === 'models' ? <Models /> : section === 'trash' ? <TrashPage /> : section === 'about' ? <About /> : <Appearance />}
+      {section === 'models' ? <Models /> : section === 'ai' ? <AiSettings /> : section === 'trash' ? <TrashPage /> : section === 'about' ? <About /> : <Appearance />}
     </div>
   )
 }
