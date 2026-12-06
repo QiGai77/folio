@@ -1,0 +1,32 @@
+.page { padding-top: 0 !important; }
+.page-nav { position: fixed; top: calc(var(--safe-t) + 10px); left: 50%; transform: translateX(-50%); width: min(520px, 100%); padding: 0 16px; display: flex; z-index: 50; pointer-events: none; }
+.page-nav > * { pointer-events: auto; }
+.nav-pair { height: 44px; border-radius: 22px; display: flex; align-items: center; padding: 0 4px; }
+.nav-pair button { width: 42px; height: 40px; display: grid; place-items: center; color: var(--tx); }
+.cover { height: 210px; background: #F7F6F3 center/cover; position: relative; }
+.cover-act { position: absolute; right: 14px; bottom: 10px; display: flex; gap: 6px; }
+.cover-act button { background: rgba(255,255,255,.88); border-radius: 6px; padding: 4px 10px; font-size: 12.5px; color: var(--tx2); }
+.crumbs { font-size: 12.5px; color: var(--tx3); margin: 10px 0 2px; padding-top: calc(var(--safe-t) + 4px); }
+.cover + .pad .crumbs { padding-top: 0; }
+.crumbs button { color: var(--tx3); }
+.page-icon { font-size: 54px; line-height: 1; margin-top: 12px; display: block; }
+.page-icon.oncover { margin-top: -34px; position: relative; }
+.page-adds { display: flex; gap: 6px; margin: 10px 0 2px; }
+.page-adds button { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--tx3); padding: 4px 6px; margin-left: -6px; border-radius: 6px; }
+.page-adds button:active { background: var(--hov); }
+.page-title { width: 100%; border: 0; outline: 0; resize: none; overflow: hidden; font-family: var(--serif); font-weight: 700; font-size: 32px; line-height: 1.3; padding: 4px 0; margin: 2px 0 0; background: none; letter-spacing: -.01em; }
+.page-title::placeholder { color: #D3D1CB; }
+.props { margin-top: 10px; }
+.prop-row { display: flex; align-items: center; min-height: 36px; width: 100%; text-align: left; gap: 8px; border-radius: 6px; }
+.prop-row:active { background: var(--hov); }
+.prop-k { width: 108px; flex: none; display: flex; align-items: center; gap: 8px; color: var(--tx2); font-size: 14px; }
+.prop-v { flex: 1; min-width: 0; font-size: 14.5px; }
+.prop-row.add .prop-k { color: var(--tx3); width: auto; }
+.trash-bar { position: sticky; top: 0; z-index: 45; background: #EB5757; color: #fff; font-size: 14px; padding: calc(var(--safe-t) + 64px) var(--l) 10px; display: flex; align-items: center; gap: 10px; }
+.trash-bar button { background: rgba(255,255,255,.2); border-radius: 6px; padding: 3px 10px; display: inline-flex; gap: 4px; align-items: center; }
+@media print {
+  .page-nav, .page-adds, .tabbar-wrap, .ed-toolbar, .cover-act, .trash-bar { display: none !important; }
+  body { background: #fff !important; } .app { box-shadow: none !important; max-width: none; }
+  .screen { padding: 0 !important; min-height: 0; }
+  .prose { padding-bottom: 0; min-height: 0; }
+}

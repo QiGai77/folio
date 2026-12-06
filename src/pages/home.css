@@ -1,0 +1,21 @@
+.home-head { display: flex; align-items: center; gap: 2px; height: 52px; }
+.ws { display: flex; align-items: center; gap: 10px; min-width: 0; height: 40px; padding-right: 6px; border-radius: 8px; }
+.ws-av { width: 28px; height: 28px; border-radius: 6px; background: #EDE9E6; display: grid; place-items: center; font-weight: 500; font-size: 14px; flex: none; }
+.ws-name { font-weight: 500; font-size: 16.5px; }
+.recent { display: flex; gap: 12px; overflow-x: auto; padding: 0 var(--l) 4px; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.recent::-webkit-scrollbar { display: none; }
+.rc { flex: none; width: 150px; height: 136px; border-radius: 12px; border: 1px solid var(--div); background: #fff; text-align: left; position: relative; overflow: hidden; scroll-snap-align: start; box-shadow: 0 1px 2px rgba(0,0,0,.03); }
+.rc-cover { height: 50px; background: #F7F6F3 center/cover; }
+.rc-ic { position: absolute; left: 12px; top: 34px; width: 32px; height: 32px; display: grid; place-items: center; }
+.rc-t { margin: 22px 12px 0; font-weight: 700; font-size: 14.5px; }
+.rc-d { margin: 10px 12px 0; font-size: 12px; color: var(--tx3); }
+.tree-row { display: flex; align-items: center; height: 38px; gap: 2px; padding-right: 8px; width: 100%; text-align: left; }
+.tree-row:active { background: var(--hov); }
+.tree-caret { width: 24px; height: 28px; display: grid; place-items: center; color: var(--tx3); flex: none; border-radius: 4px; }
+.tree-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 100%; font-family: var(--serif); font-size: 15.5px; }
+.tree-t0 { font-weight: 700; }
+.tree-ic { width: 22px; display: grid; place-items: center; flex: none; }
+.tree-more { width: 32px; height: 32px; display: grid; place-items: center; color: var(--tx3); border-radius: 6px; flex: none; }
+.tree-empty { font-size: 13px; color: var(--tx3); height: 30px; display: flex; align-items: center; }
+.tree-add { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 10px 0 4px; color: var(--tx3); font-size: 14.5px; }
+.home-empty { padding-top: 6px; padding-bottom: 10px; }
