@@ -4,7 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { CaretLeft, Plus, Check, Trash, ArrowCounterClockwise, Eye, EyeSlash, CaretRight } from '@phosphor-icons/react'
 import { db, uid, restorePage, destroyPage, DEFAULT_MODEL, ensureDefaults, type ModelCfg } from '../db'
 import { useSettings, setSetting } from '../lib/settings'
-import { PRESETS, testModel } from '../ai/client'
+import { PRESETS, testModel, listModels } from '../ai/client'
 import { Sheet, Toggle, useDialog, useToast, ago } from '../components/ui'
 import { ModelLogo } from './AI'
 import { PageIcon } from './Home'
@@ -116,7 +116,8 @@ function ModelForm({ m, onClose }: { m: ModelCfg | null; onClose: () => void }) 
   const [f, setF] = useState<ModelCfg | null>(m)
   const [show, setShow] = useState(false)
   const [testing, setTesting] = useState('')
-  useEffect(() => { setF(m); setTesting(''); setShow(false) }, [m])
+  const [ids, setIds] = useState<string[] | null>([])
+  useEffect(() => { setF(m); setTesting(''); setShow(false); setIds([]) }, [m])
   if (!f) return null
   const set = (p: Partial<ModelCfg>) => setF({ ...f, ...p })
   const save = async () => {
@@ -131,13 +132,22 @@ function ModelForm({ m, onClose }: { m: ModelCfg | null; onClose: () => void }) 
       <label className="lab">Base URL（OpenAI 兼容）</label>
       <input className="field mono" value={f.baseUrl} onChange={e => set({ baseUrl: e.target.value })} placeholder="https://api.example.com/v1" autoCapitalize="off" spellCheck={false} />
       <label className="lab">模型 ID</label>
-      <input className="field mono" value={f.model} onChange={e => set({ model: e.target.value })} placeholder="请求里的 model 字段" autoCapitalize="off" spellCheck={false} />
+      <div className="row">
+        <input className="field mono grow" list="model-ids" value={f.model} onChange={e => set({ model: e.target.value })} placeholder="请求里的 model 字段" autoCapitalize="off" spellCheck={false} />
+        <button className="btn ghost" style={{ flex: 'none' }} disabled={ids === null} onClick={async () => {
+          if (!f.baseUrl.trim()) { toast('先填 Base URL'); return }
+          setIds(null)
+          try { const l = await listModels(f, s.proxyUrl); setIds(l); toast(l.length ? `找到 ${l.length} 个模型` : '没有返回模型列表') } catch (e) { setIds([]); setTesting((e as Error).message) }
+        }}>{ids === null ? '获取中…' : '获取列表'}</button>
+      </div>
+      <datalist id="model-ids">{(ids || []).map(x => <option key={x} value={x} />)}</datalist>
+      {!!ids?.length && <div className="model-chips">{ids.slice(0, 40).map(x => <button key={x} className={'mchip' + (f.model === x ? ' on' : '')} onClick={() => set({ model: x, name: f.name || x })}>{x}</button>)}</div>}
       <label className="lab">API Key</label>
       <div className="row">
         <input className="field mono grow" type={show ? 'text' : 'password'} value={f.apiKey} onChange={e => set({ apiKey: e.target.value })} placeholder="sk-…" autoComplete="off" autoCapitalize="off" spellCheck={false} />
         <button className="icon-btn" onClick={() => setShow(!show)} aria-label={show ? '隐藏' : '显示'}>{show ? <EyeSlash size={20} /> : <Eye size={20} />}</button>
       </div>
-      <p className="faint" style={{ fontSize: 12, lineHeight: 1.6, margin: '6px 0 0' }}>Key 只保存在这台设备里，请求从你的浏览器直接发给模型服务商。</p>
+      <p className="faint" style={{ fontSize: 12, lineHeight: 1.6, margin: '6px 0 0' }}>Key 只保存在这台设备里，请求从这台设备直接发给模型服务商。</p>
       {f.provider === 'deepseek' && (
         <div className="row" style={{ marginTop: 16 }}><span className="grow">默认开启深度思考</span><Toggle on={f.thinking} onChange={v => set({ thinking: v })} /></div>
       )}

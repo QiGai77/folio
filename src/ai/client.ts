@@ -1,4 +1,5 @@
 import type { ModelCfg } from '../db'
+import { Capacitor, CapacitorHttp } from '@capacitor/core'
 
 import type { ToolDef } from './tools'
 export interface ToolCall { id: string; type: 'function'; function: { name: string; arguments: string } }
@@ -6,11 +7,67 @@ export interface ChatMsg { role: 'system' | 'user' | 'assistant' | 'tool'; conte
 export interface StreamEvt { content?: string; reasoning?: string; tool?: string }
 export interface StreamOut { content: string; reasoning: string; toolCalls: ToolCall[]; finish: string }
 
-function endpoint(m: ModelCfg, proxy: string) {
-  const base = m.baseUrl.replace(/\/+$/, '')
-  const url = /\/chat\/completions$/.test(base) ? base : base + (/\/v\d+$/.test(base) ? '' : '') + '/chat/completions'
-  if (!proxy) return url
-  return proxy.replace(/\/+$/, '') + '/?url=' + encodeURIComponent(url)
+const chatUrl = (m: ModelCfg) => { const base = m.baseUrl.trim().replace(/\/+$/, ''); return /\/chat\/completions$/.test(base) ? base : base + '/chat/completions' }
+const withProxy = (url: string, proxy: string) => proxy ? proxy.replace(/\/+$/, '') + '/?url=' + encodeURIComponent(url) : url
+function endpoint(m: ModelCfg, proxy: string) { return withProxy(chatUrl(m), proxy) }
+
+/* Providers that send no CORS headers (e.g. amr-link.open-design.ai) can't be reached from a web page.
+ * In the Android app we fall back to native HTTP, which ignores CORS. Remembered per host. */
+const NATIVE = Capacitor.isNativePlatform()
+const noCors = new Set<string>(JSON.parse(localStorage.getItem('folio.nocors') || '[]'))
+const hostOf = (u: string) => { try { return new URL(u).host } catch { return u } }
+const markNoCors = (u: string) => { noCors.add(hostOf(u)); localStorage.setItem('folio.nocors', JSON.stringify([...noCors])) }
+const CORS_HINT = '这个模型服务不允许网页直接访问（没有开放跨域）。两种办法：用安卓 App（不受跨域限制），或在「我的 → 模型与 API → 跨域转发」填一个转发地址（仓库 worker/proxy.js 是现成的 Cloudflare Worker）。'
+
+function httpError(status: number, j: any) {
+  let msg = `${status}`
+  if (j) msg += ' · ' + (j.error?.message || j.message || (typeof j === 'string' ? j.slice(0, 200) : JSON.stringify(j)))
+  if (status === 401) msg = 'API Key 无效（401）。请检查「模型与 API」里的 Key。'
+  if (status === 402) msg = '账户余额不足（402）。'
+  if (status === 429) msg = '请求太频繁或额度已用完（429），稍后再试。'
+  if (status === 404) msg += '。检查 Base URL 和模型 ID 是否正确。'
+  return Object.assign(new Error(msg), { status })
+}
+
+/** Non-streaming request through native HTTP; replays the answer as a fast stream so the UI looks the same. */
+async function nativeChat(url: string, headers: Record<string, string>, body: Record<string, unknown>, onEvt: (e: StreamEvt) => void, signal: AbortSignal): Promise<StreamOut> {
+  const r = await CapacitorHttp.request({ url, method: 'POST', headers, data: { ...body, stream: false }, responseType: 'json', connectTimeout: 30000, readTimeout: 300000 })
+  if (signal.aborted) throw new DOMException('aborted', 'AbortError')
+  let j: any = r.data
+  if (typeof j === 'string') { try { j = JSON.parse(j) } catch { /* */ } }
+  if (r.status < 200 || r.status >= 300) throw httpError(r.status, j)
+  if (j?.error) throw new Error(j.error.message || JSON.stringify(j.error))
+  const msg = j?.choices?.[0]?.message || {}
+  const out: StreamOut = { content: msg.content || '', reasoning: msg.reasoning_content || msg.reasoning || '', finish: j?.choices?.[0]?.finish_reason || 'stop',
+    toolCalls: (msg.tool_calls || []).map((c: any, i: number) => ({ id: c.id || `call_${i}_${Date.now()}`, type: 'function', function: { name: c.function?.name || '', arguments: typeof c.function?.arguments === 'string' ? c.function.arguments : JSON.stringify(c.function?.arguments || {}) } })) }
+  if (out.reasoning) onEvt({ reasoning: out.reasoning })
+  for (const c of out.toolCalls) onEvt({ tool: c.function.name })
+  const step = Math.max(6, Math.ceil(out.content.length / 60))
+  for (let i = 0; i < out.content.length; i += step) {
+    if (signal.aborted) throw new DOMException('aborted', 'AbortError')
+    onEvt({ content: out.content.slice(i, i + step) })
+    await new Promise(res => setTimeout(res, 16))
+  }
+  return out
+}
+
+/** GET /models — fills the model picker. */
+export async function listModels(m: ModelCfg, proxy: string): Promise<string[]> {
+  const url = m.baseUrl.trim().replace(/\/+$/, '').replace(/\/chat\/completions$/, '') + '/models'
+  const headers: Record<string, string> = m.apiKey ? { Authorization: `Bearer ${m.apiKey.trim()}` } : {}
+  let j: any
+  if (NATIVE && !proxy) {
+    const r = await CapacitorHttp.request({ url, method: 'GET', headers, responseType: 'json' })
+    j = typeof r.data === 'string' ? JSON.parse(r.data) : r.data
+    if (r.status >= 300) throw httpError(r.status, j)
+  } else {
+    let res: Response
+    try { res = await fetch(proxy ? withProxy(url, proxy) : url, { headers }) } catch { throw new Error(CORS_HINT) }
+    try { j = await res.json() } catch { j = null }
+    if (!res.ok) throw httpError(res.status, j)
+  }
+  const arr = Array.isArray(j) ? j : j?.data || j?.models || []
+  return arr.map((x: any) => typeof x === 'string' ? x : x.id || x.name).filter(Boolean).sort()
 }
 
 /** OpenAI-compatible streaming chat. Works with DeepSeek, OpenAI, Moonshot, Qwen, SiliconFlow, OpenRouter, Ollama … */
@@ -19,24 +76,21 @@ export async function streamChat(m: ModelCfg, messages: ChatMsg[], proxy: string
   const body: Record<string, unknown> = { model: m.model, messages, stream: true }
   if (m.provider === 'deepseek') body.thinking = { type: m.thinking ? 'enabled' : 'disabled' }
   if (tools?.length) { body.tools = tools; body.tool_choice = 'auto' }
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(m.apiKey ? { Authorization: `Bearer ${m.apiKey.trim()}` } : {}) }
+  const url = chatUrl(m)
+  if (NATIVE && !proxy && noCors.has(hostOf(url))) return nativeChat(url, headers, body, onEvt, signal)
   let res: Response
   try {
-    res = await fetch(endpoint(m, proxy), {
-      method: 'POST', signal,
-      headers: { 'Content-Type': 'application/json', ...(m.apiKey ? { Authorization: `Bearer ${m.apiKey}` } : {}) },
-      body: JSON.stringify(body),
-    })
+    res = await fetch(endpoint(m, proxy), { method: 'POST', signal, headers, body: JSON.stringify(body) })
   } catch (e) {
     if ((e as Error).name === 'AbortError') throw e
-    throw new Error('连不上模型服务。如果是浏览器跨域限制，可以在「模型与 API」里填一个转发地址（仓库 worker/ 目录里有现成的 Cloudflare Worker）。')
+    if (NATIVE && !proxy) { markNoCors(url); return nativeChat(url, headers, body, onEvt, signal) }
+    throw new Error(/localhost|127\.0\.0\.1/.test(url) ? '连不上本机的模型服务，确认它已经启动。' : CORS_HINT)
   }
   if (!res.ok) {
-    let msg = `${res.status}`
-    try { const j = await res.json(); msg += ' · ' + (j.error?.message || j.message || JSON.stringify(j)) } catch { /* */ }
-    if (res.status === 401) msg = 'API Key 无效（401）。请检查「模型与 API」里的 Key。'
-    if (res.status === 402) msg = '账户余额不足（402）。'
-    if (res.status === 429) msg = '请求太频繁或额度已用完（429），稍后再试。'
-    throw Object.assign(new Error(msg), { status: res.status })
+    let j: any = null
+    try { j = await res.json() } catch { /* */ }
+    throw httpError(res.status, j)
   }
   const out: StreamOut = { content: '', reasoning: '', toolCalls: [], finish: '' }
   const calls: { id: string; name: string; args: string }[] = []
@@ -94,6 +148,7 @@ export async function testModel(m: ModelCfg, proxy: string) {
 export const PRESETS: Omit<ModelCfg, 'id' | 'apiKey' | 'order'>[] = [
   { name: 'DeepSeek V4.1 Flash', provider: 'deepseek', baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash', thinking: true },
   { name: 'OpenAI', provider: 'openai', baseUrl: 'https://api.openai.com/v1', model: '', thinking: false },
+  { name: 'Open Design（AMR Link）', provider: 'opendesign', baseUrl: 'https://amr-link.open-design.ai/v1', model: '', thinking: false },
   { name: 'OpenRouter', provider: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1', model: '', thinking: false },
   { name: '通义千问（百炼）', provider: 'qwen', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: '', thinking: false },
   { name: 'Kimi（Moonshot）', provider: 'moonshot', baseUrl: 'https://api.moonshot.cn/v1', model: '', thinking: false },

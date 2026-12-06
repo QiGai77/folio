@@ -24,3 +24,6 @@ input[type=range] { accent-color: var(--tx); }
 .theme-act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .theme-act .btn { height: 32px; font-size: 13px; }
 .theme-css { width: 100%; margin-top: 10px; border: 1px solid var(--div); border-radius: 10px; padding: 10px 12px; font: 12.5px/1.6 'JetBrains Mono', ui-monospace, Menlo, monospace; background: var(--bg2); outline: none; resize: vertical; }
+.model-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; max-height: 168px; overflow-y: auto; }
+.mchip { height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--div); background: var(--bg); font: 12.5px 'JetBrains Mono', ui-monospace, Menlo, monospace; color: var(--tx2); }
+.mchip.on { border-color: var(--blue); color: var(--blue); background: rgba(35,131,226,.06); }
