@@ -30,3 +30,9 @@
   .screen { padding: 0 !important; min-height: 0; }
   .prose { padding-bottom: 0; min-height: 0; }
 }
+
+/* full-frame HTML page */
+.page.htmlpage { padding: 0; min-height: 100dvh; }
+.html-full { position: fixed; top: 0; bottom: 0; left: 50%; transform: translateX(-50%); width: min(520px, 100%); height: 100dvh; border: 0; display: block; background: #fff; }
+.html-src { position: fixed; top: calc(var(--safe-t) + 66px); bottom: 0; left: 50%; transform: translateX(-50%); width: min(520px, 100%); border: 0; border-top: 1px solid var(--div); outline: none; resize: none; padding: 14px 16px calc(40px + var(--safe-b)); background: #F7F6F3; color: #37352F; font: 12.5px/1.6 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace; tab-size: 2; white-space: pre; overflow: auto; }
+.html-tag { align-self: center; height: 30px; padding: 0 12px; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 500; color: var(--tx2); }

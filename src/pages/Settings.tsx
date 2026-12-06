@@ -8,6 +8,8 @@ import { PRESETS, testModel } from '../ai/client'
 import { Sheet, Toggle, useDialog, useToast, ago } from '../components/ui'
 import { ModelLogo } from './AI'
 import { PageIcon } from './Home'
+import { getTheme, setTheme, type Look } from '../lib/theme'
+import { getKV, setKV } from '../db'
 
 function Top({ title }: { title: string }) {
   const nav = useNavigate()
@@ -21,11 +23,42 @@ function Top({ title }: { title: string }) {
 }
 
 /* ------------------------------ appearance ------------------------------ */
+function ThemeBox() {
+  const th = useLiveQuery(() => getTheme(), [])
+  const prev = useLiveQuery(() => getKV<Look | null | undefined>('theme.prev', undefined), [th])
+  const toast = useToast(); const nav = useNavigate()
+  const [css, setCss] = useState<string | null>(null)
+  const colors = Object.entries(th?.vars || {}).filter(([, v]) => /^#|^rgb|^hsl/i.test(v)).slice(0, 8)
+  return (
+    <>
+      <p className="sec-label pad" style={{ margin: '24px 0 10px' }}>主题</p>
+      <div className="pad">
+        <div className="theme-card">
+          <div className="theme-sw">{(colors.length ? colors.map(([, v]) => v) : ['#FFFFFF', '#37352F', '#787774', '#2383E2']).map((c, i) => <span key={i} style={{ background: c }} />)}</div>
+          <div className="grow"><div style={{ fontSize: 15, fontWeight: 500 }}>{th ? th.name || '自定义主题' : '默认 · Notion 浅色'}</div>
+            <div className="faint" style={{ fontSize: 12.5, lineHeight: 1.5, marginTop: 2 }}>{th ? `${Object.keys(th.vars || {}).length} 个变量 · ${(th.css || '').length} 字符 CSS` : '在 AI 里说「换成薄荷绿」「做个暗色主题」就能定制'}</div></div>
+        </div>
+        <div className="theme-act">
+          <button className="btn ghost" onClick={() => nav('/ai?q=' + encodeURIComponent('帮我定制主题：'))}>让 AI 定制</button>
+          {prev !== undefined && <button className="btn ghost" onClick={async () => { await setKV('theme.prev', th ?? null); await setTheme(prev ?? null); toast('已撤销上次主题修改') }}>撤销上次修改</button>}
+          {th && <button className="btn ghost" onClick={async () => { await setKV('theme.prev', th); await setTheme(null); toast('已恢复默认主题') }}>恢复默认</button>}
+          <button className="btn ghost" onClick={() => setCss(css === null ? th?.css || '' : null)}>{css === null ? '编辑 CSS' : '收起'}</button>
+        </div>
+        {css !== null && <>
+          <textarea className="theme-css" spellCheck={false} value={css} placeholder=".prose h1 { color: #2383E2; }" onChange={e => setCss(e.target.value)} rows={8} />
+          <button className="btn" style={{ marginTop: 8 }} onClick={async () => { await setKV('theme.prev', th ?? null); await setTheme({ ...(th || {}), css, at: Date.now() }); toast('已应用') }}>应用</button>
+        </>}
+      </div>
+    </>
+  )
+}
+
 function Appearance() {
   const s = useSettings(); const dlg = useDialog()
   return (
     <>
       <Top title="外观与字体" />
+      <ThemeBox />
       <div className="pad">
         <p className="sec-label" style={{ margin: '18px 0 10px' }}>正文字体</p>
         <div className="font-pick">

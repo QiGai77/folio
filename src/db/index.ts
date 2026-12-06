@@ -35,13 +35,16 @@ export interface Page {
   visitedAt: number
   deletedAt: number             // 0 = alive
   aiBy?: string                 // chat id when written by AI
+  style?: { vars?: Record<string, string>; css?: string; at?: number } // per-page look (AI or user)
+  html?: string                 // when a string, the page is a full-frame HTML page
+  htmlPrev?: string             // html before the last AI change (one-step undo)
 }
 export interface Snapshot { id: string; pageId: string; at: number; title: string; content: unknown }
 export interface Chat { id: string; title: string; modelId: string; createdAt: number; updatedAt: number; pageId?: string }
 export interface Step { name: string; label: string; status: 'run' | 'done' | 'error'; detail?: string; pageId?: string }
 export interface Msg { id: string; chatId: string; role: 'user' | 'assistant' | 'system'; content: string; reasoning?: string; contextPages?: string[]; secs?: number; createdAt: number; error?: string; steps?: Step[]; skillId?: string; workflowId?: string; voice?: boolean }
 export interface Skill { id: string; name: string; icon: string; desc: string; prompt: string; tools: ToolGroup[]; builtin?: boolean; order: number }
-export type ToolGroup = 'read' | 'page' | 'database'
+export type ToolGroup = 'read' | 'page' | 'database' | 'style'
 export interface Workflow { id: string; name: string; desc: string; steps: string[]; builtin?: boolean; order: number }
 export interface ModelCfg { id: string; name: string; provider: string; baseUrl: string; model: string; apiKey: string; thinking: boolean; builtin?: boolean; order: number }
 export interface KV { key: string; value: unknown }

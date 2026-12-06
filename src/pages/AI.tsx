@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { List, NotePencil, Plus, SlidersHorizontal, CaretDown, ArrowUp, Stop, Copy, FilePlus, ArrowSquareIn, ArrowClockwise, X, Check, Brain, At, Trash, PencilSimple, Lightning } from '@phosphor-icons/react'
 import { db, uid, ensureDefaults, type Msg, type ModelCfg, type Skill, type Workflow } from '../db'
 import { runAgent } from '../ai/agent'
@@ -33,7 +33,8 @@ export default function AI() {
   const nav = useNavigate()
   const toast = useToast(); const dlg = useDialog()
   const s = useSettings()
-  const [text, setText] = useState('')
+  const [qs] = useSearchParams()
+  const [text, setText] = useState(() => qs.get('q') || '')
   const [ctxPages, setCtxPages] = useState<string[]>([])
   const [busy, setBusy] = useState<AbortController | null>(null)
   const [drawer, setDrawer] = useState(false); const [picker, setPicker] = useState(false); const [tools, setTools] = useState(false); const [atOpen, setAtOpen] = useState(false)

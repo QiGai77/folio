@@ -50,7 +50,10 @@ export function buildExtensions(h: { onInlineMath?: (n: any, pos: number) => voi
       TaskList, TaskItem.configure({ nested: true }),
       Image.configure({ allowBase64: true }),
       Highlight,
-      CodeBlockLowlight.extend({ addNodeView() { return ReactNodeViewRenderer(CodeBlockView) } }).configure({ lowlight, defaultLanguage: null }),
+      CodeBlockLowlight.extend({
+        addAttributes() { return { ...this.parent?.(), view: { default: null, parseHTML: el => el.getAttribute('data-view'), renderHTML: a => (a.view ? { 'data-view': a.view } : {}) } } },
+        addNodeView() { return ReactNodeViewRenderer(CodeBlockView) },
+      }).configure({ lowlight, defaultLanguage: null }),
       Details.configure({ persist: true, HTMLAttributes: { class: 'details' } }), DetailsSummary, DetailsContent,
       Mathematics.configure({
         katexOptions: { throwOnError: false },

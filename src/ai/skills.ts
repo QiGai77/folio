@@ -25,6 +25,14 @@ export const BUILTIN_SKILLS: Skill[] = [
     id: 'sk-table', name: '整理成数据库', icon: 'Table', desc: '把列表变成表格', tools: ['read', 'database'], builtin: true, order: 5,
     prompt: '把页面里的列表、表格或零散条目整理成数据库：先 read_page，归纳出合适的属性，用 create_database 新建（parent_id 设为原页面），再用 add_database_rows 写入全部条目。',
   },
+  {
+    id: 'sk-look', name: '定制外观', icon: 'Palette', desc: '改主题或这一页的样式', tools: ['read', 'style'], builtin: true, order: 6,
+    prompt: '按用户的描述定制外观。说的是整个 App（主题、配色、字体、暗色）就先 get_theme 再 set_theme；说的是「这一页」就用 set_page_style。配色要克制、有层次，保证文字和背景对比度足够。改完用一句话说明改了什么，并告诉用户可以在「我的 → 外观」恢复默认。',
+  },
+  {
+    id: 'sk-html', name: '做成网页', icon: 'Browser', desc: '整页 HTML 交互页面', tools: ['read', 'page'], builtin: true, order: 7,
+    prompt: '用 create_html_page 做一个整页 HTML 页面（改现有 HTML 页面用 read_page 再 set_page_html）。要求：完整的 HTML 文档，CSS 和 JS 内联，手机竖屏优先，顶部留 64px，字体用 system-ui，配色干净克制；有交互就把控件做大、做顺手；涉及公式和信号时可以用 canvas 画图。不要输出外链图片。'
+  },
 ]
 
 export const BUILTIN_WORKFLOWS: Workflow[] = [

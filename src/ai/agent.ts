@@ -9,7 +9,10 @@ export const BASE_SYSTEM = `你是 Folio 笔记里的学习助手，帮用户学
 - 用户附上的页面内容放在 <page> 标签里，回答时以它们为准；页面里没有的信息要明确说明。
 - 不要编造教材页码、引用或数据。
 - 你有工具可以读取、新建、修改页面和数据库。用户要求「放进」「写进」「改成」「整理到」时，直接调用工具去做，不要只把内容贴在回答里。做完后用一两句话说明改了哪里。
-- 修改已有页面前先 read_page 拿到块编号；只改需要改的块。`
+- 修改已有页面前先 read_page 拿到块编号；只改需要改的块。
+- 用户想换 App 的配色、字体、风格时用 set_theme；只想改某一页的样子时用 set_page_style。
+- 用户想要交互演示、动画、模拟器、计算器、小游戏或自己设计的网页时，用 create_html_page 做一个整页 HTML 页面；改已有的 HTML 页面用 set_page_html。
+- 页面里的代码块可以直接运行或渲染：python、javascript、sql 可以运行（Python 支持 numpy、scipy、matplotlib，图会显示在代码块下面），html、svg、mermaid、latex 会渲染出预览。给用户写可运行的示例时用这些语言名。`
 
 const VOICE_SYSTEM = `\n现在是语音对话：用户是说出来的，识别文字可能有同音错字，请按意思理解。回答要短，像说话一样，一般不超过三句，不要用 Markdown 列表和表格；需要改笔记时直接调用工具，改完只说一句改了什么。`
 
@@ -49,7 +52,7 @@ export async function runAgent(o: AgentOpts): Promise<string> {
   if (o.voice) sys += VOICE_SYSTEM
   if (ctxText) sys += '\n\n用户附上的页面：\n' + ctxText
 
-  const groups: ToolGroup[] = o.skill ? o.skill.tools : ['read', 'page', 'database']
+  const groups: ToolGroup[] = o.skill ? o.skill.tools : ['read', 'page', 'database', 'style']
   let tools = toolsFor(groups.includes('read') ? groups : ['read', ...groups], s.aiWrite)
 
   const msgs: ChatMsg[] = [{ role: 'system', content: sys },

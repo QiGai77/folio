@@ -22,6 +22,7 @@ function Top({ title, onSave }: { title: string; onSave: () => void }) {
 const TOOL_TXT: [ToolGroup, string, string][] = [
   ['page', '新建和修改页面', '可以直接改正文、追加图和公式'],
   ['database', '新建和写入数据库', '可以建表、加行、改属性'],
+  ['style', '修改主题和页面样式', '可以改 App 配色、字体和单页样式'],
 ]
 
 export function SkillEdit() {

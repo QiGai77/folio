@@ -36,3 +36,35 @@
 .prose > .ai-changed { position: relative; background: linear-gradient(180deg, rgba(35,131,226,.06), rgba(35,131,226,.03)); border-radius: 6px; box-shadow: -10px 0 0 rgba(35,131,226,.045), 10px 0 0 rgba(35,131,226,.045); }
 .prose > .ai-changed::before { content: ''; position: absolute; left: -12px; top: 3px; bottom: 3px; width: 3px; border-radius: 2px; background: var(--blue); }
 .cb-btn.ok { color: #0F7B6C; }
+
+/* ---------- run & preview ---------- */
+.codeb pre[hidden] { display: none !important; }
+.cb-btn.on { background: rgba(35,131,226,.12); color: var(--blue); }
+.cb-view { width: auto; padding: 0 7px; gap: 4px; display: inline-flex; align-items: center; font-size: 12px; font-weight: 500; }
+.cb-run { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 10px 0 8px; margin-left: 2px; border-radius: 999px; background: var(--tx); color: #fff; font-size: 12px; font-weight: 500; }
+.cb-run:active { transform: scale(.96); }
+.cb-run.stop { background: var(--red); }
+.run-stdin { padding: 0 10px 10px; }
+.run-stdin textarea { width: 100%; resize: vertical; border: 1px solid var(--div); border-radius: 8px; background: #fff; padding: 7px 9px; font: 13px/1.5 'JetBrains Mono', ui-monospace, Menlo, monospace; outline: none; }
+.run-stdin textarea:focus { border-color: var(--blue); }
+.run-preview { margin: 0 6px 6px; border-radius: 8px; background: #fff; border: 1px solid rgba(233,233,231,.9); overflow: hidden; }
+.codeb.nocode .run-preview { margin-top: 0; }
+.run-frame { display: block; width: 100%; border: 0; background: #fff; }
+.run-empty { padding: 18px; text-align: center; font: 12.5px var(--ui); color: var(--tx3); }
+.run-img { padding: 12px; display: grid; place-items: center; } .run-img img { max-width: 100%; }
+.run-tex { padding: 14px 10px; overflow-x: auto; text-align: center; }
+.run-mmd { padding: 12px; display: grid; place-items: center; overflow-x: auto; } .run-mmd svg { max-width: 100%; height: auto; }
+.run-out { margin: 0 6px 6px; border-radius: 8px; background: #fff; border: 1px solid rgba(233,233,231,.9); font-family: var(--ui); }
+.run-out-head { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 4px 0 10px; font-size: 12px; color: var(--tx2); border-bottom: 1px solid #F1F1EF; }
+.run-dot { width: 6px; height: 6px; border-radius: 50%; background: #0F7B6C; }
+.run-dot.on { background: var(--blue); animation: runp 1s ease-in-out infinite; } .run-dot.bad { background: var(--red); }
+@keyframes runp { 50% { opacity: .3; } }
+.run-out-body { max-height: 420px; overflow: auto; padding: 8px 10px 10px; }
+.run-out-body pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 12.5px/1.55 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace; background: none !important; padding: 0 !important; }
+.run-txt { color: #37352F; } .run-err { color: #C4554D; } .run-ret { color: #2B6CB0; }
+pre.run-err { padding: 10px 12px !important; }
+.run-plot { display: block; max-width: 100%; margin: 6px auto; border-radius: 4px; }
+.run-table { overflow-x: auto; margin: 4px 0 8px; font-size: 12.5px; }
+.run-table table { border-collapse: collapse; min-width: 100%; }
+.run-table th, .run-table td { border-bottom: 1px solid #EFEFED; padding: 5px 10px 5px 0; text-align: left; white-space: nowrap; }
+.run-table th { color: var(--tx2); font-weight: 500; }

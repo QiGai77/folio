@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { CaretLeft, Export, DotsThree, Smiley, Image as ImageIcon, Star, ClockCounterClockwise, Trash, FileArrowDown, Printer, Copy, Plus, ArrowCounterClockwise } from '@phosphor-icons/react'
+import { CaretLeft, Export, DotsThree, Smiley, Image as ImageIcon, Star, ClockCounterClockwise, Trash, FileArrowDown, Printer, Copy, Plus, ArrowCounterClockwise, Code as CodeIcon, Browser, PaintBrush, Eye } from '@phosphor-icons/react'
 import { db, updatePage, createPage, createDatabase, trashPage, duplicatePage, snapshot, restorePage, type Page } from '../db'
 import Editor, { fileToDataURL } from '../editor/Editor'
 import DatabaseView from '../database/DatabaseView'
@@ -13,6 +13,8 @@ import { PageIcon } from './Home'
 import PageAI from './PageAI'
 import { registerFlusher, onAiEdit, lastAiEdit, clearAiEdit } from '../ai/bus'
 import type { Editor as TEditor } from '@tiptap/react'
+import { HtmlFrame } from '../run/RunOutput'
+import { pageCss, pageScope, htmlText } from '../lib/theme'
 import './page.css'
 
 function Crumbs({ page }: { page: Page }) {
@@ -52,6 +54,9 @@ export default function PageView() {
   const edRef = useRef<TEditor | null>(null)
   const [aiN, setAiN] = useState(0)
   const [edFocus, setEdFocus] = useState(false)
+  const [src, setSrc] = useState<string | null>(null)
+  const srcT = useRef<number>(0)
+  useEffect(() => { setSrc(null) }, [id])
   const flushRef = useRef<() => Promise<void>>(async () => {})
   useEffect(() => registerFlusher(id, () => flushRef.current()), [id])
   const applyMarks = (idx: number[]) => {
@@ -117,9 +122,54 @@ export default function PageView() {
     else { await navigator.clipboard.writeText(md); toast('已复制为 Markdown') }
   }
   const schemaProps = parentDb?.schema?.props.filter(p => p.type !== 'title') || []
+  const isHtml = page.kind === 'page' && typeof page.html === 'string'
+  const styleEl = page.style && (page.style.css || page.style.vars) ? <style>{pageCss(page.id, page.style)}</style> : null
+  const toHtml = async () => {
+    await flush()
+    const body = (page.text || '').split('\n').filter(Boolean).map(l => `  <p>${l.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</p>`).join('\n')
+    await updatePage(page.id, { html: `<!doctype html>\n<html lang="zh-CN">\n<head>\n<style>\n  body { max-width: 640px; margin: 0 auto; padding: 72px 20px 40px; font: 17px/1.75 'Noto Serif SC', serif; color: #37352F; }\n  h1 { font-size: 30px; }\n</style>\n</head>\n<body>\n  <h1>${(page.title || '无标题').replace(/</g, '&lt;')}</h1>\n${body}\n</body>\n</html>\n`, htmlPrev: '' })
+    setSrc(null); toast('已转为整页 HTML，可以让 AI 来设计它')
+  }
+  const styleItems = page.style && (page.style.css || page.style.vars) ? [{ icon: <PaintBrush size={20} />, label: '恢复默认样式', onClick: () => db.pages.update(page.id, { style: undefined }) }] : []
+
+  if (isHtml) {
+    const html = page.html as string
+    return (
+      <div className={'screen no-tab page htmlpage ' + pageScope(page.id)}>
+        <div className="page-nav">
+          <button className="glass glass-btn" onClick={back} aria-label="返回"><CaretLeft size={22} weight="bold" /></button>
+          <span className="grow" />
+          {src !== null && <span className="glass html-tag"><CodeIcon size={14} />源码</span>}
+          <span className="grow" />
+          <div className="glass nav-pair">
+            <button onClick={() => setSrc(src === null ? html : null)} aria-label={src === null ? '查看源码' : '预览'}>{src === null ? <CodeIcon size={20} /> : <Eye size={20} />}</button>
+            <button onClick={() => setMenu(true)} aria-label="更多"><DotsThree size={22} weight="bold" /></button>
+          </div>
+        </div>
+        {src === null
+          ? <HtmlFrame key={page.updatedAt} html={html} fill className="html-full" title={page.title || 'HTML 页面'} />
+          : <textarea className="html-src" spellCheck={false} value={src} onChange={e => {
+              const v = e.target.value; setSrc(v); clearTimeout(srcT.current)
+              srcT.current = window.setTimeout(() => updatePage(page.id, { html: v, text: htmlText(v) }), 500)
+            }} />}
+        {!page.deletedAt && <PageAI page={page} hidden={src !== null} onUndo={() => {}} canUndo={false} />}
+        <EmojiPicker open={emoji} onClose={() => setEmoji(false)} onPick={e => updatePage(page.id, { icon: e })} />
+        <ActionSheet open={menu} onClose={() => setMenu(false)} title={page.title || 'HTML 页面'} items={[
+          { icon: <Smiley size={20} />, label: '改标题和图标', onClick: async () => { const v = await dlg.prompt('页面标题', page.title); if (v != null) updatePage(page.id, { title: v }); setEmoji(true) } },
+          ...(page.htmlPrev ? [{ icon: <ArrowCounterClockwise size={20} />, label: '撤销上次 AI 修改', onClick: () => updatePage(page.id, { html: page.htmlPrev, htmlPrev: html, text: htmlText(page.htmlPrev!) }) }] : []),
+          { icon: <Star size={20} weight={page.favorite ? 'fill' : 'regular'} />, label: page.favorite ? '取消收藏' : '收藏', onClick: () => updatePage(page.id, { favorite: page.favorite ? 0 : 1 }) },
+          { icon: <FileArrowDown size={20} />, label: '导出 HTML', onClick: () => download((page.title || '页面') + '.html', html, 'text/html') },
+          { icon: <Browser size={20} />, label: '在浏览器中打开', onClick: () => { const u = URL.createObjectURL(new Blob([html], { type: 'text/html' })); window.open(u, '_blank') } },
+          { icon: <FileText20 />, label: '转回普通页面', onClick: async () => { if (await dlg.confirm('转回普通页面？HTML 源码会保留在历史里，可以再转回来。', '转回')) updatePage(page.id, { html: undefined, htmlPrev: html }) } },
+          { icon: <Trash size={20} />, label: '移到回收站', danger: true, onClick: async () => { await trashPage(page.id); toast('已移到回收站'); back() } },
+        ]} />
+      </div>
+    )
+  }
 
   return (
-    <div className={'screen no-tab page' + (page.deletedAt ? ' trashed' : '')}>
+    <div className={'screen no-tab page ' + pageScope(page.id) + (page.deletedAt ? ' trashed' : '')}>
+      {styleEl}
       <div className="page-nav">
         <button className="glass glass-btn" onClick={back} aria-label="返回"><CaretLeft size={22} weight="bold" /></button>
         <span className="grow" />
@@ -191,6 +241,8 @@ export default function PageView() {
         { icon: <FileArrowDown size={20} />, label: '导出 Markdown', onClick: async () => { await flush(); download((page.title || '无标题') + '.md', await pageToMarkdown((await db.pages.get(id))!), 'text/markdown') } },
         { icon: <Printer size={20} />, label: '打印 / 存为 PDF', onClick: () => setTimeout(() => window.print(), 300) },
         ...(page.kind === 'page' ? [{ icon: <ClockCounterClockwise size={20} />, label: '页面历史', onClick: () => { flush(); setHistory(true) } }] : []),
+        ...(page.kind === 'page' && !page.dbId ? [{ icon: <CodeIcon size={20} />, label: page.htmlPrev ? '恢复整页 HTML' : '转为整页 HTML', onClick: async () => { if (page.htmlPrev) { await flush(); updatePage(page.id, { html: page.htmlPrev, htmlPrev: '' }) } else toHtml() } }] : []),
+        ...styleItems,
         { icon: <Trash size={20} />, label: '移到回收站', danger: true, onClick: async () => { await trashPage(page.id); toast('已移到回收站'); back() } },
       ]} />
 
@@ -215,5 +267,7 @@ export default function PageView() {
     </div>
   )
 }
+
+function FileText20() { return <svg width="20" height="20" viewBox="0 0 256 256" fill="currentColor"><path d="M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Zm-32-80a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,136Zm0,32a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,168Z"/></svg> }
 
 export { PageIcon }

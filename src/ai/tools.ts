@@ -1,7 +1,8 @@
-import { db, uid, createPage, createDatabase, updatePage, snapshot, type Page, type PropDef, type PropType, type TagColor, type ToolGroup } from '../db'
+import { db, uid, setKV, createPage, createDatabase, updatePage, snapshot, type Page, type PropDef, type PropType, type TagColor, type ToolGroup } from '../db'
 import { nodeToMarkdown, plainFromMarkdown } from '../lib/markdown'
 import { mdToDoc } from '../lib/append'
 import { flushPage, emitAiEdit } from './bus'
+import { THEME_VARS, cleanVars, cleanCss, getTheme, setTheme, htmlText, type Look } from '../lib/theme'
 
 export interface ToolDef { type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } }
 export interface ToolCtx { chatId: string; confirm?: (msg: string) => Promise<boolean>; allowWrite: boolean }
@@ -66,6 +67,56 @@ export const TOOL_DEFS: Record<string, { group: ToolGroup; def: ToolDef; label: 
     group: 'database', label: () => '更新数据库行',
     def: { type: 'function', function: { name: 'update_database_row', description: '修改数据库里的一行，values 的写法同 add_database_rows。', parameters: S({ row_id: str('行 id（read_page 返回）'), values: { type: 'object' } }, ['row_id', 'values']) } },
   },
+  get_theme: {
+    group: 'style', label: () => '查看当前主题',
+    def: { type: 'function', function: { name: 'get_theme', description: '读取 App 当前的自定义主题（CSS 变量和自定义 CSS）。修改主题前先读一下，在它的基础上改。', parameters: S({}) } },
+  },
+  set_theme: {
+    group: 'style', label: a => a.reset ? '恢复默认主题' : `修改主题${a.name ? '「' + a.name + '」' : ''}`,
+    def: {
+      type: 'function', function: {
+        name: 'set_theme',
+        description: '修改整个 App 的外观（立即生效，用户可在「我的 → 外观」恢复默认）。优先改 CSS 变量：' + THEME_VARS.map(([k, d]) => `${k}（${d}）`).join('、') + '。变量不够用时再写 css（普通 CSS，作用于整个 App；常用类名：.prose 正文、.page-title 页面标题、.prose h1/h2/h3、.prose blockquote、.codeb 代码块、.glass 玻璃控件、.tabbar 底栏、.home-head 首页顶栏）。默认是 Notion 浅色：--bg #FFFFFF，--tx #37352F，--blue #2383E2。做暗色主题时同时改 --bg --bg2 --hov --div --tx --tx2 --tx3，并在 css 里把 .glass 背景改暗。',
+        parameters: S({
+          vars: { type: 'object', description: '要设置的 CSS 变量，如 {"--blue":"#3F9A86","--bg":"#F5F9F7"}' },
+          css: str('额外 CSS，可省略'),
+          name: str('主题名，可省略'),
+          merge: { type: 'boolean', description: '默认 true：在当前主题上叠加；false：完全替换' },
+          reset: { type: 'boolean', description: 'true 时恢复默认主题，忽略其他参数' },
+        }),
+      },
+    },
+  },
+  set_page_style: {
+    group: 'style', label: a => a.reset ? `恢复《${a._title || '页面'}》默认样式` : `修改《${a._title || '页面'}》的样式`,
+    def: {
+      type: 'function', function: {
+        name: 'set_page_style',
+        description: '只修改某一个页面的外观（背景、字体、字号、标题样式、页边距等），不影响其他页面。vars 同 set_theme 的 CSS 变量；css 会自动限定在这一页里，直接写 h1 { ... }、.prose p { ... }、blockquote { ... } 即可，写不带选择器的声明（如 background: #FFF8E7;）作用于整页。',
+        parameters: S({ page_id: str('页面 id'), vars: { type: 'object' }, css: str('CSS，可省略'), merge: { type: 'boolean', description: '默认 true' }, reset: { type: 'boolean' } }, ['page_id']),
+      },
+    },
+  },
+  create_html_page: {
+    group: 'page', label: a => `新建 HTML 页面《${a.title || '无标题'}》`,
+    def: {
+      type: 'function', function: {
+        name: 'create_html_page',
+        description: '新建一个「整页 HTML」页面：整页就是一个前端网页，用全屏沙箱渲染，可以有 CSS、JavaScript、canvas、交互、动画（例如交互式演示、模拟器、计算器、小游戏、可视化）。写完整的 HTML 文档，所有 CSS/JS 内联；可以用 https://cdn.jsdelivr.net 上的库。页面不能读写用户笔记，也不能用 localStorage。顶部留 64px 给悬浮的返回按钮，手机竖屏宽度 390px 左右，要做响应式。',
+        parameters: S({ title: str('标题'), html: str('完整 HTML'), parent_id: str('父页面 id，可省略'), icon: str('emoji，可省略') }, ['title', 'html']),
+      },
+    },
+  },
+  set_page_html: {
+    group: 'page', label: a => `改写《${a._title || '页面'}》的 HTML`,
+    def: {
+      type: 'function', function: {
+        name: 'set_page_html',
+        description: '替换一个整页 HTML 页面的全部源码（先 read_page 看现有源码，改完给出完整新 HTML）。对普通页面调用会把它变成整页 HTML 页面（原来的块内容保留，可以在菜单里转回）。',
+        parameters: S({ page_id: str('页面 id'), html: str('完整 HTML') }, ['page_id', 'html']),
+      },
+    },
+  }
 }
 
 export function toolsFor(groups: ToolGroup[], allowWrite: boolean): ToolDef[] {
@@ -128,7 +179,7 @@ export async function runTool(name: string, args: any, ctx: ToolCtx): Promise<To
         const hit = (q ? all.filter(p => (p.title || '').toLowerCase().includes(q) || (p.text || '').toLowerCase().includes(q)) : all)
           .sort((a, b) => b.visitedAt - a.visitedAt).slice(0, 40)
         const byId = new Map(all.map(p => [p.id, p]))
-        const lines = hit.map(p => `- ${p.kind === 'database' ? '[数据库] ' : ''}${p.title || '无标题'}  id=${p.id}${p.parentId && byId.get(p.parentId) ? `  （在《${byId.get(p.parentId)!.title || '无标题'}》下）` : ''}`)
+        const lines = hit.map(p => `- ${p.kind === 'database' ? '[数据库] ' : typeof p.html === 'string' ? '[HTML 页面] ' : ''}${p.title || '无标题'}  id=${p.id}${p.parentId && byId.get(p.parentId) ? `  （在《${byId.get(p.parentId)!.title || '无标题'}》下）` : ''}`)
         return { ok: true, label: meta.label(args), text: lines.length ? lines.join('\n') : '没有找到匹配的页面。' }
       }
       case 'read_page': {
@@ -149,10 +200,12 @@ export async function runTool(name: string, args: any, ctx: ToolCtx): Promise<To
           const body = rows.slice(0, 200).map(r => `- id=${r.id} ` + props.map(pr => `${pr.name}: ${val(r, pr)}`).join(' | ')).join('\n')
           return { ok: true, label, pageId: p.id, text: `数据库《${p.title}》 id=${p.id}\n属性：\n${desc}\n共 ${rows.length} 行：\n${body || '（空）'}` }
         }
+        const styleNote = p.style && (p.style.css || p.style.vars) ? `\n本页自定义样式：vars=${JSON.stringify(p.style.vars || {})} css=${JSON.stringify(p.style.css || '')}` : ''
+        if (typeof p.html === 'string') return { ok: true, label, pageId: p.id, text: `整页 HTML 页面《${p.title || '无标题'}》 id=${p.id}。要修改请用 set_page_html 给出完整新源码。源码：\n${p.html.slice(0, 60000)}` }
         const blocks = docOf(p).content.filter(n => !isEmptyPara(n))
         const out: string[] = []
         for (let i = 0; i < blocks.length; i++) out.push(`[${i}] ${(await nodeToMarkdown(blocks[i])).slice(0, 4000)}`)
-        return { ok: true, label, pageId: p.id, text: `页面《${p.title || '无标题'}》 id=${p.id}\n${out.join('\n\n') || '（正文为空）'}` }
+        return { ok: true, label, pageId: p.id, text: `页面《${p.title || '无标题'}》 id=${p.id}${styleNote}\n${out.join('\n\n') || '（正文为空）'}` }
       }
       case 'create_page': {
         await confirmWrite(ctx, `AI 想新建页面《${args.title || '无标题'}》`)
@@ -166,6 +219,7 @@ export async function runTool(name: string, args: any, ctx: ToolCtx): Promise<To
         await flushPage(id)
         const p = await getAlive(id)
         if (p.kind !== 'page') throw new Error('这是数据库，请用 add_database_rows / update_database_row。')
+        if (typeof p.html === 'string') throw new Error('这是整页 HTML 页面，请用 set_page_html。')
         const ops: any[] = Array.isArray(args.ops) ? args.ops : []
         if (!ops.length) throw new Error('ops 为空。')
         await confirmWrite(ctx, `AI 想修改《${p.title || '无标题'}》的 ${ops.length} 处`)
@@ -258,6 +312,51 @@ export async function runTool(name: string, args: any, ctx: ToolCtx): Promise<To
         await updatePage(r.id, patch)
         await db.pages.update(dbp.id, { schema: dbp.schema })
         return { ok: true, label: meta.label(args), pageId: dbp.id, text: '已更新。' }
+      }
+
+      case 'get_theme': {
+        const th = await getTheme()
+        return { ok: true, label: meta.label(args), text: th ? `当前主题${th.name ? '「' + th.name + '」' : ''}：vars=${JSON.stringify(th.vars || {})}\ncss=${JSON.stringify(th.css || '')}` : '当前是默认主题（Notion 浅色），没有自定义。' }
+      }
+      case 'set_theme': {
+        await confirmWrite(ctx, args.reset ? 'AI 想恢复默认主题' : 'AI 想修改 App 的主题')
+        const cur = await getTheme()
+        await setKV('theme.prev', cur)
+        if (args.reset) { await setTheme(null); return { ok: true, label: meta.label(args), text: '已恢复默认主题。' } }
+        const merge = args.merge !== false
+        const vars = { ...(merge ? cur?.vars : {}), ...cleanVars(args.vars) }
+        const css = args.css != null ? cleanCss(args.css) : merge ? cur?.css || '' : ''
+        const next: Look = { name: args.name ? String(args.name).slice(0, 30) : cur?.name, vars, css, at: Date.now() }
+        await setTheme(next)
+        return { ok: true, label: meta.label(args), text: `主题已生效。变量：${Object.keys(vars).join('、') || '无'}；自定义 CSS ${css.length} 字符。用户可以在「我的 → 外观」撤销或恢复默认。` }
+      }
+      case 'set_page_style': {
+        const p = await getAlive(args.page_id)
+        await confirmWrite(ctx, `AI 想修改《${p.title || '无标题'}》的样式`)
+        const label = meta.label({ ...args, _title: p.title })
+        if (args.reset) { await db.pages.update(p.id, { style: undefined }); return { ok: true, label, pageId: p.id, text: '已恢复这一页的默认样式。' } }
+        const merge = args.merge !== false
+        const style = { vars: { ...(merge ? p.style?.vars : {}), ...cleanVars(args.vars) }, css: args.css != null ? cleanCss(args.css) : merge ? p.style?.css || '' : '', at: Date.now() }
+        await db.pages.update(p.id, { style })
+        return { ok: true, label, pageId: p.id, text: '这一页的样式已生效。' }
+      }
+      case 'create_html_page': {
+        await confirmWrite(ctx, `AI 想新建 HTML 页面《${args.title || '无标题'}》`)
+        const html = String(args.html || '')
+        if (!html.trim()) throw new Error('html 为空。')
+        const parent = args.parent_id ? await db.pages.get(String(args.parent_id)) : null
+        const p = await createPage({ title: String(args.title || '无标题'), icon: typeof args.icon === 'string' ? [...args.icon][0] || '' : '', parentId: parent && !parent.deletedAt && parent.kind === 'page' ? parent.id : null, html, text: htmlText(html), aiBy: ctx.chatId })
+        return { ok: true, label: meta.label(args), pageId: p.id, text: `已新建 HTML 页面，id=${p.id}` }
+      }
+      case 'set_page_html': {
+        const p = await getAlive(args.page_id)
+        if (p.kind !== 'page') throw new Error('数据库不能改成 HTML 页面。')
+        const html = String(args.html || '')
+        if (!html.trim()) throw new Error('html 为空。')
+        await confirmWrite(ctx, typeof p.html === 'string' ? `AI 想改写《${p.title || '无标题'}》的 HTML` : `AI 想把《${p.title || '无标题'}》变成整页 HTML 页面`)
+        await flushPage(p.id)
+        await updatePage(p.id, { html, htmlPrev: typeof p.html === 'string' ? p.html : '', text: htmlText(html), aiBy: ctx.chatId })
+        return { ok: true, label: meta.label({ ...args, _title: p.title }), pageId: p.id, text: '已更新，页面会立即重新渲染。用户可以在页面菜单里撤销这次修改。' }
       }
     }
     return { ok: false, label: name, text: '未实现' }

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import {
-  House, Sparkle, PuzzlePiece, UserCircle, NotePencil, BookOpen, PencilSimpleLine, ChartLine, Article, PencilSimple, Table, Lightning,
+  House, Sparkle, PuzzlePiece, Palette, Browser, UserCircle, NotePencil, BookOpen, PencilSimpleLine, ChartLine, Article, PencilSimple, Table, Lightning,
   Check, CircleNotch, Warning, ArrowRight, Plus, Brain, Flask, Function as FnIcon, ListChecks, Translate, Code, Lightbulb, ArrowSquareOut,
 } from '@phosphor-icons/react'
 import type { Skill, Step, Workflow } from '../db'
 
 export const SKILL_ICONS: Record<string, React.ComponentType<{ size?: number; weight?: any }>> = {
-  BookOpen, PencilSimpleLine, ChartLine, Article, PencilSimple, Table, Lightning, Brain, Flask, Function: FnIcon, ListChecks, Translate, Code, Lightbulb,
+  BookOpen, PencilSimpleLine, ChartLine, Article, PencilSimple, Table, Lightning, Palette, Browser, Brain, Flask, Function: FnIcon, ListChecks, Translate, Code, Lightbulb,
 }
 export function SkillIcon({ name, size = 17 }: { name: string; size?: number }) {
   const I = SKILL_ICONS[name] || Lightning

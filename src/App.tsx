@@ -11,11 +11,13 @@ import Settings from './pages/Settings'
 import { SkillEdit, WorkflowEdit } from './pages/SkillEdit'
 import { useSettings, applyAppearance } from './lib/settings'
 import { ensureDefaults } from './db'
+import { useThemeStyle } from './lib/theme'
 import './pages/me.css'
 
 function Shell() {
   const { pathname } = useLocation()
   const s = useSettings()
+  useThemeStyle()
   useEffect(() => { applyAppearance(s) }, [s.bodyFont, s.bodySize]) // eslint-disable-line
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
   const showTab = !pathname.startsWith('/p/') && !pathname.startsWith('/me/') && !pathname.startsWith('/ai') && !pathname.startsWith('/plugins/')
